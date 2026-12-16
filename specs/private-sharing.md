@@ -172,34 +172,103 @@ URL after accepting an invitation.
 
 ### Drive across devices
 
-Drive has its own device and role model. Use a folder-specific group of
-verified active device keys (AppKeys), including the owner's devices. Keep
-reusable external group secrets off those devices. The Drive adapter can
-reuse the wrap format for a kind `30064` root matching this profile. Existing
-Drive events require their own versioned migration.
+Share with a **profile** and deliver folder keys to its approved **devices**
+(AppKeys). Alice can approve a laptop from her admin phone without asking
+the folder owner to invite her again. Her profile admins decide which
+devices belong to Alice. Only folder admins grant membership and roles.
+Explain this delegation when sharing. A compromised profile admin can
+authorize another device.
 
-- A Drive admin with access to the source group imports its verified
-  roster as **readers**. Pin the source genesis and imported revision in
-  the private, signed Drive access snapshot alongside the folder group's
-  genesis and head. Track direct grants and each import separately.
-  Show unverified profiles or missing devices as pending and retry them
-  on sync. Incomplete evidence or a timeout MUST NOT prune anyone.
-- **External changes take effect on admin sync.** Show the last imported
-  revision and any pending updates. Resolve active devices from verified
-  profile evidence. Reconcile all sources in one reviewed update. A revoked
-  device loses access even if the person remains a member. On loss rotate
-  the folder epoch and root key, including for a lost owner device. Deliver
-  the new grant only to remaining devices. A new device needs verified
-  enrollment and fresh delivery.
-- Accept the signed role snapshot and matching folder head together. While
-  either is missing or conflicting, pause publication. Require both active
-  membership and an explicit Drive writer or admin role to edit. Membership
-  alone never upgrades a reader. Removing a role alone can leave read access.
-  Bind each signed Drive update to the exact access snapshot and folder
-  head in protected metadata. Check both pins and the publisher's role
-  before publishing and on receipt. Quarantine updates for superseded
-  epochs. Reauthorize queued edits and encrypt them for the current folder
-  before sending.
+These are proposed Drive defaults. They leave the Groups format, root
+encoding and existing shares unchanged. Use the wraps above for matching
+kind `30064` roots. Existing Drive events need a versioned migration.
+
+#### First contact and continuing trust
+
+1. Accept signed Drive evidence directly, for example by QR, or look up a
+   linked social npub. Drive publishes signed
+   [identity roster operations and key acceptances](https://github.com/mmalmi/nostr-social-graph/blob/db3fb104f33dc208a828ad198bd9e5a738560ec2/nips/fact-events.md#nostr-identity)
+   on relays. Observers can learn device public keys and profile admin
+   capabilities. A public social link also connects that roster to the
+   npub. A social account is optional.
+2. For social lookup, verify both the profile admin's link and the social
+   key's signed acceptance of that link. Confirm the intended profile and
+   pin its UUID, founding roster operation and verified heads in the
+   private, signed folder access snapshot. A UUID alone is insufficient.
+   Linking, moving or unlinking an npub cannot redirect an existing grant.
+   Social linkage alone grants no device approval, recovery or file access.
+   Recovery authority requires a separate grant. A different founding
+   operation requires a new invitation.
+3. Follow the pinned profile's signed updates. Verify ancestry, signer
+   authority and revocations. Require an active AppKey with permission to
+   receive wrapped secrets and its own valid acceptance of the enrollment.
+   On folder-admin sync, automatically admit eligible devices under the
+   profile's existing role, subject to the limits below. A device cannot
+   exercise permissions beyond its own capabilities. Keep incomplete or
+   conflicting additions pending and keep listening.
+
+Use a folder-specific group of admitted AppKeys, including owner devices.
+Pin its genesis and head in the signed access snapshot. A folder admin can
+import a verified external group as readers without distributing its secret
+to Drive devices. Pin the source genesis and imported revision separately
+for each import. Track direct grants independently.
+**External membership changes take effect on admin sync.** Show the last
+imported revision and pending profiles. Removing one source preserves any
+independent grant. A verified device revocation applies across all sources.
+
+#### Automatic admission
+
+- Default to **10 active devices per other profile per shared folder**.
+  Count distinct admitted AppKeys across all grants, including manual
+  exceptions. Store the configurable limit with the signed folder policy.
+  The owner's devices are exempt, even in shared folders. This policy
+  places no device limit on the owner's own Drive.
+- Keep existing valid admissions even when lowering the limit. Fill open
+  slots in ascending `(key_added_at, op_id, pubkey)` order using the signed
+  enrollment time and lowercase hex identifiers. Excess devices need
+  explicit folder-admin approval. Show the pending count and withhold
+  keys until approval, even if a slot later opens. Never silently evict an
+  existing device.
+- Batch additions and rate-limit them separately for each profile in each
+  share. Persist the budget across syncs, including device replacements.
+  A device leaving frees a slot without refunding the addition budget.
+  Recheck the latest snapshot before committing a batch. Reconcile
+  concurrent proposals against the same base before releasing grants.
+  A pending or rejected device alone never triggers a key rotation.
+- Enforce a separate share-wide size budget. Check the serialized roster,
+  signed snapshot and wrapped deliveries against the configured transport
+  limits, including envelope overhead. The Groups rumor limit is 40,000
+  UTF-8 bytes. Reserve space for existing admissions and owner devices
+  first. If an addition cannot fit, keep it pending and warn the admin.
+  Manual approval cannot bypass a wire limit. Never truncate a roster.
+
+#### Revocation and recovery
+
+Process verified losses before additions, even when additions are throttled.
+Require a verified removal from the pinned profile or imported group, a
+valid device self-revocation or a signed folder-admin removal. A missing
+event, partial relay response or timeout is never proof of loss. Record revoked
+and explicitly rejected keys in the signed folder state. Removal wins over
+concurrent additions. A new roster entry or a vacant slot cannot reactivate
+a blocked key. It needs fresh eligibility and explicit folder-admin approval
+that acknowledges the removal.
+
+Remove all admitted keys that lost access in one sync pass, including lost
+owner devices. Immediately rotate the folder epoch and root key once for
+that batch and deliver only to remaining devices. If publication fails,
+block new writes under the old epoch. If a member loses their
+last device, keep the pinned profile and role with zero devices. A fresh
+device authorized under the same ancestry can restore access. Removing
+the profile's last membership grant instead ends automatic admission.
+
+Accept the signed role snapshot and matching folder group head together.
+Bind each signed Drive update to both in protected metadata. Require an
+admitted device and a current writer or admin role to edit. Check both
+before publication and on receipt. Pause writes
+on missing or conflicting state. Quarantine writes under superseded epochs
+once a revocation is known. Reauthorize queued edits and encrypt them for
+the current folder before sending. This cannot retract data already sent
+by a writer unaware of the change.
 
 ## Interoperability vector
 
