@@ -12,7 +12,7 @@ Check client support before sharing.
 
 ## Trust and invitations
 
-An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/4330a756898dc7ff633bbe423cfa64a8346cf006/nips/fact-events.md#groups)
+An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/476aa0612f53bfd5f79e21bb3d3d1bf509a44e49/nips/fact-events.md#groups)
 with a shared read key. Its first signed roster is the **genesis**.
 Each revision starts an **epoch** with a fresh key. Access requires a
 single verified current revision (**head**). The key lets members read.
@@ -157,14 +157,14 @@ migration.
 #### First contact and continuing trust
 
 1. Check signed Drive evidence directly, for example by QR code, or find
-   a linked npub. Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/4330a756898dc7ff633bbe423cfa64a8346cf006/nips/fact-events.md#nostr-identity)
+   a linked npub. Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/476aa0612f53bfd5f79e21bb3d3d1bf509a44e49/nips/fact-events.md#nostr-identity)
    reveal device keys and admin rights. A public link also reveals the npub.
 2. If using an npub, verify the profile admin's link and the social
    key's acceptance. Linking or unlinking grants no rights, including
    recovery, and cannot redirect access. In all cases confirm and pin
    the profile UUID, founding event ID and verified heads. A different
    founding event needs a new invitation.
-3. Follow the [pinned history](https://github.com/mmalmi/nostr-social-graph/blob/4330a756898dc7ff633bbe423cfa64a8346cf006/nips/identity-continuity.md).
+3. Follow the [pinned history](https://github.com/mmalmi/nostr-social-graph/blob/476aa0612f53bfd5f79e21bb3d3d1bf509a44e49/nips/identity-continuity.md).
    Check ancestry, signer rights, removals and withdrawals. Each active
    AppKey must accept its exact enrollment and be allowed to receive
    wrapped secrets. Allow only actions permitted by both the profile
@@ -183,9 +183,15 @@ roles, device keys and enrollment IDs. Record explicit confirmations
 separately from automatic admissions, holds, rejections and revocations.
 Save each removed writer's last accepted update.
 
+When the owner pairs a replacement, offer to confirm its exact enrollment
+in each folder's signed policy after a direct check. Do this while a
+trusted folder admin can sign. Pairing alone cannot clear a hold.
+
 An admin authorized by every parent signs each update. On competing
 snapshots, pause grants and writes until a signed merge covers every head
-and matches the merged group. Dates and private checks cannot change grants.
+and matches the merged group. Even a former admin can cause a conflict
+by signing from an older revision. Dates and private checks cannot change
+grants.
 
 Folder admins can import an external group's members as readers without
 sharing that group's secret. Pin each source genesis and imported revision.
@@ -208,8 +214,8 @@ the existing role. Notify folder admins of every addition.
   across all grants and exceptions. Exempt the owner's devices. Lowering
   the limit never evicts valid devices.
 - **Overflow.** If a batch exceeds available slots, ask the folder admin
-  to choose. Record pending enrollment IDs. Withhold keys until explicit
-  approval, even if slots open. Claimed dates cannot win a slot.
+  to choose. Save pending enrollment IDs in the signed policy. Withhold
+  keys until explicit approval, even if slots open. Dates cannot win a slot.
 - **Rate.** Batch and rate-limit additions per profile per folder across
   syncs and replacements. A departure frees a slot without refunding the
   budget. Recheck the latest snapshot and reconcile competing proposals
@@ -231,8 +237,10 @@ and explicit folder-admin approval acknowledging the block.
 
 If Alice's laptop removes the phone that enrolled it, exclude the phone.
 Keep the laptop only if independently confirmed in the signed policy
-and still eligible. Otherwise hold it. Mutual removals hold both. A hold
-pauses delivery pending explicit signed approval and current eligibility.
+and still eligible. Otherwise hold it. Mutual removals hold both. Show
+objections from admins confirmed in the policy before the dispute.
+A majority cannot release keys. A folder admin must verify current
+eligibility and sign each readmission.
 
 Stop delivery to held and revoked devices, including the owner's. Exclude
 them in one signed update. Rotate the epoch and root key once per batch.
@@ -242,10 +250,12 @@ fails, block writes under the old epoch. A profile keeps its role even
 with no devices. A new eligible device can restore access until the last
 membership grant ends.
 
-If the permanent group owner key must leave or no trusted admin can merge,
-start a new group. Review members, generate fresh keys and send fresh
-invitations. Each member must confirm the new pin. The resource owner
-must approve the audience. Replace a lost or compromised root author too.
+If the permanent group owner key must leave or no trusted folder admin
+can resolve a hold or fork, start a new group and signed policy. Review
+members, generate fresh keys and send fresh invitations. Each member
+must verify the new pin independently. An invitation from an old admin
+alone is insufficient. The resource owner must approve the new audience.
+Replace a lost or compromised root author too.
 
 Accept the signed snapshot and matching group head together. Bind both
 to each signed update in protected metadata. Check device admission and
@@ -257,7 +267,7 @@ Reauthorize and re-encrypt queued edits before sending.
 
 The [machine-readable vector](../test-vectors/spec-vectors.json) named
 `private-group-directory` encrypts the canonical empty directory. It uses
-the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/4330a756898dc7ff633bbe423cfa64a8346cf006/fixtures/groups.json)
+the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/476aa0612f53bfd5f79e21bb3d3d1bf509a44e49/fixtures/groups.json)
 at its merged head. All keys and nonces below are test inputs only.
 The first 12 bytes of `stored` and `group_key` are their respective nonces.
 
