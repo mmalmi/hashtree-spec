@@ -2,317 +2,262 @@
 
 `draft` `optional`
 
-A publisher can give several people access to a private tree without sending
-a secret in the URL. The publisher encrypts the tree once, then encrypts
-its root key once for each group. Adding a reader to a group changes who
-gets its next key. Ordinary updates cost one wrap per group regardless of
-member count.
+Encrypt a private tree once. For each group, encrypt the root key with
+that group's key. Each group needs one encrypted copy (a **wrap**),
+regardless of size. No secret goes in the URL.
 
-This proposal extends [mutable references](references.md#visibility).
-It leaves public, link-private and existing owner-private trees unchanged.
-It specifies a wire format for review. Client support is not assumed.
+This draft extends [mutable references](references.md#visibility).
+Existing public, link-private and owner-private trees stay unchanged.
+Check client support before sharing.
 
 ## Trust and invitations
 
-Use the [Groups profile of Fact Events](https://github.com/mmalmi/nostr-social-graph/blob/77fbbefb09a13b0168f7d67be2ce0752cb2cb847/nips/fact-events.md#groups).
-An **audience** here is a keyed group with a verified founding event
-(genesis), signed roster history and one current revision (head). Its
-epoch key lets all current members read. It conveys no authority to publish,
-edit, administer the resource or sign for the root author.
+An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/4330a756898dc7ff633bbe423cfa64a8346cf006/nips/fact-events.md#groups)
+with a shared read key. Its first signed roster is the **genesis**.
+Each revision starts an **epoch** with a fresh key. Access requires a
+single verified current revision (**head**). The key lets members read.
+Editing, publishing, managing the resource and signing for the author
+require separate permission.
 
-Before use, authenticate the binding between the exact root author and
-`d` value, the permitted group genesis ID and a known head ID. Exchange
-this binding privately, for example through a trusted application invitation
-from the resource owner. Verify ancestry from genesis through the invited
-head and accept only that head or a verified successor as current. Use the
-Groups delivery rules for the current secret. A bare URL identifies the
-resource but grants no access. Never infer trust from a matching group name,
-an unsolicited key or a successful decryption.
+Confirm the root author, exact `d` value, group genesis ID and known
+head ID together through a trusted private invitation. Verify the
+history from genesis through that head. Accept only that head or a
+verified successor. Get the key through the Groups delivery protocol.
+A URL, name, unsolicited key or successful decryption cannot establish trust.
 
 ## Publishing a root
 
-1. Verify the approved audiences and their current heads. Each audience
-   needs a fresh epoch key on every roster change. Obtain the current
-   grants as a member of each group. If any grant is unavailable, pause
-   the update instead of silently omitting readers.
+1. Check the owner's approved audiences and current heads. Obtain a
+   current grant as a member of each group. Pause if any grant is missing.
 2. Encrypt the root manifest with [rnd-v1](chk-encryption.md#randomized-encryption-rnd-v1).
-   Use independent fresh randomized keys for all newly protected objects,
-   including chunks. Existing encrypted subtrees MAY be reused if their
-   previous disclosure is acceptable. A private parent cannot hide public
-   descendants or prevent confirmation of guessable deterministic objects.
-3. Prepare a kind `30064` event with exactly one each of `d`, `hash` and
-   `selfEncryptedKey` as in [References](references.md#mutable-root-resolution).
-   Keep the author's NIP-44 v2 encryption of the **66-character hex string**.
-   Use empty event content. Add one tag of the following form for each
-   distinct audience.
+   Give each newly protected object, including each chunk, a fresh random
+   key. Reuse an encrypted subtree only if its earlier exposure is
+   acceptable. A private parent cannot hide public children or prevent
+   confirmation of guessable objects encrypted deterministically.
+3. Create a kind `30064` event with empty content and exactly one each of
+   `d`, `hash` and `selfEncryptedKey` as in [References](references.md#mutable-root-resolution).
+   For the author, keep the NIP-44 v2 encryption of the **66-character
+   hex string**. Add one tag per distinct audience.
 
 ```json
 ["groupKey","v1","<122 lowercase hex characters>"]
 ```
 
-A shared root MUST contain 1–16 distinct wraps. With zero wraps use the
-existing owner-private format. Reject duplicate wraps, unknown versions,
-extra fields, wrong lengths or malformed hex. Reject any combination of
-`groupKey` with `key`, `encryptedKey`, `keyId` or `selfEncryptedLinkKey`.
-Never put reader keys, group IDs, revision IDs, epoch digests or stable
-audience hints on the root. Do not assign meaning to tag order.
+A shared root MUST have 1–16 distinct wraps. With none, use the existing
+owner-private format. Reject duplicates, unknown versions, extra fields,
+wrong lengths, malformed hex and any use of `groupKey` with `key`,
+`encryptedKey`, `keyId` or `selfEncryptedLinkKey`. Ignore tag order.
+Never expose reader keys, group or revision IDs, epoch digests or stable
+audience hints on the root.
 
-For every wrap, use the Groups encrypted-resource format with the current
-group epoch key. The plaintext is the **33 raw bytes** of the encoded root
-key (`02` followed by the 32-byte AES key). The resource is the ASCII
-string below, with no trailing newline.
+For groups, wrap the **33 raw bytes** (`02` followed by the 32-byte AES
+key) under the current epoch key. Use this ASCII resource string without
+a trailing newline.
 
 ```text
 htree:30064:v1:<author-hex>:<hex-of-UTF8-d>:<hash-hex>
 ```
 
-Author and hash are the event's 64-character lowercase hex values. Encode
-the exact `d` string as UTF-8 then lowercase hex. Do not normalize Unicode,
-split it as a path or use its URL spelling. The Groups additional
-authenticated data, encoded as compact UTF-8 JSON, is therefore
+Use the event's 64-character lowercase hex author and hash. Encode the
+exact UTF-8 bytes of `d` as lowercase hex. Never normalize, split as a path
+or URL-encode it. Use compact UTF-8 JSON for additional authenticated data.
 
 ```json
 ["nostr-groups/v1","<genesis-id>","<head-id>","<resource>"]
 ```
 
-Generate a fresh random 12-byte nonce for **each** wrap. Hex-encode the
+For each wrap generate a fresh random 12-byte nonce. Hex-encode the
 61 bytes `nonce || AES-256-GCM ciphertext || 16-byte authentication tag`.
-Sign the complete event as the root author. Recheck the owner policy and
-selected heads before releasing it. Abort and rebuild if either changed.
+The root author signs the whole event. Recheck policy and heads before
+publishing. Rebuild if either changed.
 
 ## Reading a root
 
-1. Follow [mutable root resolution](references.md#mutable-root-resolution),
-   including signature, author, exact name and event ordering. Validate all
-   wrap tags before trying keys. A malformed or inaccessible newer signed
-   root MUST NOT cause fallback to an older or public root as current.
-2. The author can recover the root key with `selfEncryptedKey`. Other
-   devices, including a sibling device with a different signing key, use
-   `groupKey`. Only try wraps for an explicitly opened or subscribed
-   `(author, d)`. Use at most 16 current pinned audiences for that resource
-   and 16 wraps per event. Never scan all saved groups or decrypt a relay
-   feed speculatively. Deduplicate trials by event ID, verified head and
-   available key. Retry when a missing grant arrives.
-3. Reconstruct the resource from the signed event. Authenticate each
-   candidate with its pinned genesis and unique current head. Accept only an
-   authenticated 33-byte `rnd-v1` key. Verify the stored root hash, decrypt
-   locally and validate the manifest before exposing data. A failed trial
-   permits another authorized candidate. No success means the root stays
-   locked. Missing grants or history can still arrive later.
-4. Keep previously authorized history distinct from current access. An old
-   key or delayed event MUST NOT restore write authority or roll back a
-   known revocation. Continue listening for newer roots and private grants.
+1. [Resolve the root](references.md#mutable-root-resolution). Check signature,
+   author, exact name, event order and every wrap tag. If a newer signed
+   root is invalid or inaccessible, readers MUST NOT fall back to an older
+   or public root as current.
+2. The author uses `selfEncryptedKey`. Other keys, including the author's
+   other devices, use `groupKey`. Try only explicitly opened or subscribed
+   `(author, d)` pairs. Limit each to 16 pinned audiences and each event
+   to 16 wraps. Deduplicate trials by event ID, verified head and available
+   key. Never scan all groups or decrypt a relay feed speculatively.
+3. Rebuild the resource string from the signed event. Authenticate each
+   candidate against the pinned genesis and sole current head. Require a
+   verified 33-byte `rnd-v1` key. Check the stored root hash, decrypt locally
+   and validate the manifest before showing data.
+4. Try other authorized candidates if needed. If none works, keep the
+   root locked. Listen for new roots, missing history and private grants.
+   Retry when they arrive. Old keys and delayed events MUST NOT restore
+   write access or undo revocation.
 
 ## Changes, recovery and limits
 
-Keep the owner's approved audience IDs, verified heads and last accepted
-root in durable private state. A new publisher device needs authenticated
-policy recovery or explicit owner review of those bindings. A relay result,
-including an empty result, cannot reconstruct the intended audience. Pause
-publishing on missing history, competing heads, stale policy or an
-unexpected change of access. For example, a legacy writer might strip all
-wraps while preserving `selfEncryptedKey`. Surface a conflict and reconcile
-with the owner before the next write.
+Keep approved audiences, verified heads and the last accepted root in
+durable private storage. A new publisher needs authenticated recovery of
+that policy or the owner's explicit review. Relays cannot reconstruct it.
+Pause on gaps, forks, stale policy or unexpected access changes. For
+example, a legacy writer might strip all group wraps. Resolve this with
+the owner before writing again.
 
-On any roster change, the publisher needs to wrap the root for the new
-head before that group can open it as current. When removing a reader,
-check every access path. A second group or a separate link may still give
-them access. A continuing, trusted admin must generate the replacement
-epoch key. Drop withdrawn audiences and republish under a fresh randomized
-root key. If the root author key is compromised, move to a newly trusted
-author as well. The self-encrypted copy would otherwise preserve access.
-Use fresh keys for subsequent private content. Replacing wraps cannot
-revoke old keys or erase downloads.
+- **Roster change.** Wrap the root for the new head before the group can
+  open it as current.
+- **Removal.** Check other groups and links. A trusted remaining admin
+  must generate a fresh epoch key. Drop withdrawn audiences. Republish
+  with a fresh random root key and use new keys for future content.
+  Replace a compromised author too, since its self-wrap preserves access.
+  Old keys and downloads cannot be recalled.
+- **New reader.** Sharing exposes everything reachable from the root,
+  including linked history. For future content only, start an unlinked tree.
+- **Offline writer.** Queue edits until policy and grants are current.
+  Silence cannot prove every removal arrived. Rejecting a stale write
+  after publication cannot undo disclosure.
 
-A new reader can traverse **everything reachable from the root**, including
-linked history. For future-only sharing, start
-a separate tree without links to that history.
-
-An offline publisher may miss a revocation. Queue edits locally while
-updates are unresolved. Refresh policy and grants before releasing queued
-work. Quarantining a stale write after it appears cannot undo disclosure.
-No quiet period proves that all removals have been received.
-
-The public event reveals its author, tree name, hash, timing and number of
-wraps. It reveals that a tree is shared. Recipients can see their group's
-signed roster history, including former members. NIP-59 relays can observe
-delivery recipients and traffic patterns. Public storage endpoints only
-need the stored ciphertext. Keep decryption keys and plaintext client-side.
+Public events reveal sharing, author, tree name, hash, timing and wrap
+count. Members see roster history. NIP-59 relays see recipients and
+traffic patterns. Store only ciphertext publicly. Keep keys and plaintext
+on clients.
 
 ## Application guidance
 
-These examples describe proposed integration choices. They do not change
-the reference syntax or grant application roles.
-
 ### Visibility
 
-Offer **Public**, **Anyone with the link** and **Private**. A new private
-resource starts as **Only me**. Keep the owner selected. Adding people
-or groups changes the private summary, for example to **Me and Alice** or
-**Family**. Show all effective access paths, including inherited access.
-Use **Only me** only when exclusive access is known.
+Offer **Public**, **Anyone with the link** and **Private**. Start private
+resources with **Only me**. Keep the owner selected. Show effective access,
+including inherited grants. Use **Only me** only when exclusive access is
+known. After sharing, show **Me and Alice** or the group name.
 
-For direct invitations, create one owner-managed group for that resource.
-Explain that members can see roster history **before** adding them. If that
-disclosure is unsuitable, use separate audiences within the bound or
-decline the share. For a reusable group, explain that its admins can admit
-future readers. Require an explicit choice. Never migrate existing trees,
-enable a link or trust a new group silently.
+For direct invitations use one group managed by the resource owner.
+Before adding anyone, explain that members see roster history. Use
+separate audiences within the limit or decline if disclosure is unsuitable.
+For reusable groups explain that admins can add future readers. Require
+explicit consent to trust a group, enable a link or migrate existing trees.
 
 ### Git and web clients
 
-Start with read access to a complete repository, including reachable Git
-history. The proposed Git fragment `#shared-private` signals required client
-support and contains no secret or audience ID. An unsupported helper must
-reject it. Keep `#private` for owner-only Git use. A push, including a
-forced push, requires the pinned owner policy and the correct mode. Refuse
-a missing or mismatched marker on a known shared target. Never generate a
-`#k=` link from a private grant. Web clients can use an ordinary resource
-URL after accepting an invitation.
+Start with read access to the whole repository and reachable history.
+The proposed `#shared-private` marker requires client support and carries
+no secret or audience ID. Unsupported helpers must reject it. Reserve
+`#private` for owner-only use. Every push, including a forced push, needs
+the pinned owner policy and correct mode. Reject missing or mismatched
+markers on known shared targets. Never turn a private grant into a `#k=`
+link. Web clients can use an ordinary URL after accepting the invitation.
 
 ### Drive across devices
 
-Share with a **profile** and deliver folder keys to its approved **devices**
-(AppKeys). Alice can approve a laptop from her admin phone without asking
-the folder owner to invite her again. Her profile admins decide which
-devices belong to Alice. Only folder admins grant membership and roles.
-Explain this delegation when sharing. A compromised profile admin can
-authorize another device.
+Invite Alice's **profile**. Deliver keys to approved **devices** (AppKeys).
+Alice's phone can approve her laptop without a new invitation. Explain
+that anyone controlling a profile admin can add devices. Only folder
+admins grant membership and roles.
 
-These are proposed Drive defaults. They leave the Groups format, root
-encoding and existing shares unchanged. Use the wraps above for matching
-kind `30064` roots. Existing Drive events need a versioned migration.
+These proposed defaults use the wraps above for kind `30064` roots.
+Existing shares stay unchanged. Existing Drive events need a versioned
+migration.
 
 #### First contact and continuing trust
 
-1. Accept signed Drive evidence directly, for example by QR, or look up a
-   linked social npub. Drive publishes signed
-   [identity roster operations and key acceptances](https://github.com/mmalmi/nostr-social-graph/blob/77fbbefb09a13b0168f7d67be2ce0752cb2cb847/nips/fact-events.md#nostr-identity)
-   on relays. Observers can learn device public keys and profile admin
-   capabilities. A public social link also connects that roster to the
-   npub. A social account is optional.
-2. For social lookup, verify both the profile admin's link and the social
-   key's signed acceptance of that link. Confirm the intended profile and
-   pin its UUID, founding roster operation and verified heads in the
-   private, signed folder access snapshot. A UUID alone is insufficient.
-   Linking, moving or unlinking an npub cannot redirect an existing grant.
-   Social linkage alone grants no device approval, recovery or file access.
-   Recovery authority requires a separate grant. A different founding
-   operation requires a new invitation.
-3. Apply the [identity continuity rules](https://github.com/mmalmi/nostr-social-graph/blob/77fbbefb09a13b0168f7d67be2ce0752cb2cb847/nips/identity-continuity.md)
-   to the pinned history. Verify ancestry, signer authority, removals and
-   withdrawals. Require an active AppKey with permission to receive
-   wrapped secrets and a signed acceptance of its exact enrollment.
-   On folder-admin sync, automatically admit eligible devices under the
-   profile's existing role, subject to the limits below. A device cannot
-   exercise permissions beyond its own capabilities. Keep incomplete or
-   conflicting additions pending and keep listening.
-
-Use a folder-specific group of admitted AppKeys, including owner devices.
-Pin its genesis and head in the signed access snapshot. A folder admin can
-import a verified external group as readers without distributing its secret
-to Drive devices. Pin the source genesis and imported revision separately
-for each import. Track direct grants independently.
-**External membership changes take effect on admin sync.** Show the last
-imported revision and pending profiles. Removing one source preserves any
-independent grant. A verified device revocation applies across all sources.
+1. Check signed Drive evidence directly, for example by QR code, or find
+   a linked npub. Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/4330a756898dc7ff633bbe423cfa64a8346cf006/nips/fact-events.md#nostr-identity)
+   reveal device keys and admin rights. A public link also reveals the npub.
+2. If using an npub, verify the profile admin's link and the social
+   key's acceptance. Linking or unlinking grants no rights, including
+   recovery, and cannot redirect access. In all cases confirm and pin
+   the profile UUID, founding event ID and verified heads. A different
+   founding event needs a new invitation.
+3. Follow the [pinned history](https://github.com/mmalmi/nostr-social-graph/blob/4330a756898dc7ff633bbe423cfa64a8346cf006/nips/identity-continuity.md).
+   Check ancestry, signer rights, removals and withdrawals. Each active
+   AppKey must accept its exact enrollment and be allowed to receive
+   wrapped secrets. Allow only actions permitted by both the profile
+   role and the device's capabilities. Keep incomplete or conflicting
+   additions pending and keep listening.
 
 #### One signed policy per folder
 
-Keep the folder owner profile separate from the optional Groups `owner`
-key. By default leave that key unset so the group can replace any device.
-Record at least one explicitly confirmed enrollment per invited profile
-as a starting point for automatic approvals.
+Use a folder group of admitted AppKeys, including owner devices. The
+folder owner is a profile. Leave the optional permanent group `owner`
+key unset by default so any device can be replaced.
 
-Each private signed snapshot names its parents, folder group genesis
-and head, applied profile heads, roles, device pubkeys and exact enrollment
-IDs. Distinguish explicit confirmations from automatic admissions. Record
-holds, rejections, revocations and each removed writer's last accepted
-update. Pin the initial snapshot at invitation. Require a folder admin
-authorized by every parent to sign each update. If snapshots diverge,
-pause grants and writes until a signed merge covers all heads and matches
-the reconciled group. Never order by time. Private checks may prompt a
-pause or signed decision. They cannot edit shared grants.
+Pin the first private signed snapshot at invitation. Each snapshot records
+its parents, group genesis and head, profile references and applied heads,
+roles, device keys and enrollment IDs. Record explicit confirmations
+separately from automatic admissions, holds, rejections and revocations.
+Save each removed writer's last accepted update.
+
+An admin authorized by every parent signs each update. On competing
+snapshots, pause grants and writes until a signed merge covers every head
+and matches the merged group. Dates and private checks cannot change grants.
+
+Folder admins can import an external group's members as readers without
+sharing that group's secret. Pin each source genesis and imported revision.
+Track direct grants separately. Show the imported revision and pending
+profiles. Changes take effect on admin sync. Removing one source preserves
+independent grants. Device revocations apply across all sources.
 
 #### Automatic admission
 
-- Default to **10 active devices per other profile per shared folder**.
-  Count distinct admitted AppKeys across all grants, including manual
-  exceptions. Store the configurable limit with the signed folder policy.
-  The owner's devices are exempt, even in shared folders. This policy
-  places no device limit on the owner's own Drive.
-- Trace each approval path to an explicitly confirmed enrollment in the
-  signed policy. A clean self-retirement preserves the handover. A forced
-  removal, block, contest or hold breaks the path. Hold unconfirmed
-  dependents, including previously auto-admitted devices. An automatic
-  admission cannot establish independent confirmation.
-- Keep valid admissions when lowering the limit. If a batch exceeds the
-  remaining slots, ask the folder admin to choose. Record the pending
-  enrollment IDs in the signed policy and withhold their keys until
-  explicitly approved, even if slots open. Claimed dates cannot win a
-  slot. Notify folder admins of each addition.
-- Batch additions and rate-limit them separately for each profile in each
-  share. Persist the budget across syncs, including device replacements.
-  A device leaving frees a slot without refunding the addition budget.
-  Recheck the latest snapshot before committing a batch. Reconcile
-  concurrent proposals against the same base before releasing grants.
-  A pending or rejected device alone never triggers a key rotation.
-- Enforce a separate share-wide size budget. Check the serialized roster,
-  signed snapshot and wrapped deliveries against the configured transport
-  limits, including envelope overhead. The Groups rumor limit is 40,000
-  UTF-8 bytes. Reserve space for existing admissions and owner devices
-  first. If an addition cannot fit, keep it pending and warn the admin.
-  A larger roster needs another authenticated private transport. Manual
-  approval cannot bypass a wire limit. Never truncate a roster.
+On admin sync, process losses first, then admit eligible devices under
+the existing role. Notify folder admins of every addition.
+
+- **Approval.** Explicitly confirm at least one enrollment per invited
+  profile. Trace each device to a confirmed enrollment in the signed policy.
+  A clean retirement preserves that path. Forced removal, a block, a hold
+  or a dispute breaks it. Hold unchecked dependents, even those previously
+  admitted automatically. Automatic admission never counts as confirmation.
+- **Count.** Default to **10 active devices per other profile per folder**.
+  Save the limit in the signed policy. Count distinct admitted AppKeys
+  across all grants and exceptions. Exempt the owner's devices. Lowering
+  the limit never evicts valid devices.
+- **Overflow.** If a batch exceeds available slots, ask the folder admin
+  to choose. Record pending enrollment IDs. Withhold keys until explicit
+  approval, even if slots open. Claimed dates cannot win a slot.
+- **Rate.** Batch and rate-limit additions per profile per folder across
+  syncs and replacements. A departure frees a slot without refunding the
+  budget. Recheck the latest snapshot and reconcile competing proposals
+  against one base before delivery. Pending or rejected additions alone
+  never trigger rotation.
+- **Size.** Budget for the whole roster, signed snapshot and deliveries
+  including envelopes. Reserve space for existing and owner devices first.
+  Keep excess additions pending and warn the admin. Above 40,000 UTF-8 bytes
+  per Groups rumor, use another authenticated private transport. Never
+  truncate a roster or override transport limits.
 
 #### Revocation and recovery
 
-Process verified losses before additions, even when additions are throttled.
-Require a verified removal from the pinned profile or imported group, a
-valid device self-revocation or a signed folder-admin removal. A missing
-event, partial relay response or timeout is never proof of loss. Record revoked
-and explicitly rejected keys in the signed folder state. Removal wins over
-concurrent additions. A new roster entry or a vacant slot cannot reactivate
-a blocked key. It needs fresh eligibility and explicit folder-admin approval
-that acknowledges the removal.
+Process losses even when additions are throttled. Require verified removal
+by the pinned profile or imported group, valid self-revocation or signed
+folder-admin removal. Never infer loss from missing events or timeouts.
+Removal wins over a concurrent addition. A blocked key needs fresh eligibility
+and explicit folder-admin approval acknowledging the block.
 
-If a laptop removes the phone that approved it, exclude the phone.
-Keep the laptop if its enrollment was independently confirmed in the
-signed policy and is still eligible. Otherwise hold it for explicit
-review. Concurrent mutual removals hold both. A hold suspends delivery
-without declaring a final revocation. Require explicit signed approval
-and current eligibility to clear it.
+If Alice's laptop removes the phone that enrolled it, exclude the phone.
+Keep the laptop only if independently confirmed in the signed policy
+and still eligible. Otherwise hold it. Mutual removals hold both. A hold
+pauses delivery pending explicit signed approval and current eligibility.
 
-Stop delivery to all held and revoked devices, including owner devices.
-Exclude them in one signed group update and rotate the epoch and root
-key once for that batch. On every group head change, even an addition,
-republish the latest merged folder root wrapped for the new head. Never
-give a new device an old epoch key. If publication fails, block writes
-under the old epoch. Keep a member's profile and role with zero devices
-until the last membership grant ends. A new eligible device can restore
-access under the same policy.
+Stop delivery to held and revoked devices, including the owner's. Exclude
+them in one signed update. Rotate the epoch and root key once per batch.
+On every head change, even an addition, republish the latest merged root
+wrapped for that head. Never give a newcomer an old epoch key. If publication
+fails, block writes under the old epoch. A profile keeps its role even
+with no devices. A new eligible device can restore access until the last
+membership grant ends.
 
-If the group has a permanent owner key that must leave, or no trusted
-admin can reconcile the heads, start a new group. Review the roster,
-generate fresh secrets and confirm the new pin with a fresh invitation
-for each member. Require the resource owner's approval for the new
-audience. If the root author key is lost or compromised, change it too.
-Never follow a replacement group automatically.
+If the permanent group owner key must leave or no trusted admin can merge,
+start a new group. Review members, generate fresh keys and send fresh
+invitations. Each member must confirm the new pin. The resource owner
+must approve the audience. Replace a lost or compromised root author too.
 
-Accept the signed role snapshot and matching folder group head together.
-Bind each signed Drive update to both in protected metadata. Require an
-admitted device and a current writer or admin role to edit. Check both
-before publication and on receipt. Pause writes
-on missing or conflicting state. Quarantine writes under superseded epochs
-once a revocation is known. Reauthorize queued edits and encrypt them for
-the current folder before sending. This cannot retract data already sent
-by a writer unaware of the change.
+Accept the signed snapshot and matching group head together. Bind both
+to each signed update in protected metadata. Check device admission and
+writer or admin rights before publishing and on receipt. Pause writes on
+gaps or conflicts. Once a revocation is known, quarantine old epoch writes.
+Reauthorize and re-encrypt queued edits before sending.
 
 ## Interoperability vector
 
 The [machine-readable vector](../test-vectors/spec-vectors.json) named
 `private-group-directory` encrypts the canonical empty directory. It uses
-the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/77fbbefb09a13b0168f7d67be2ce0752cb2cb847/fixtures/groups.json)
+the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/4330a756898dc7ff633bbe423cfa64a8346cf006/fixtures/groups.json)
 at its merged head. All keys and nonces below are test inputs only.
 The first 12 bytes of `stored` and `group_key` are their respective nonces.
 
