@@ -14,7 +14,7 @@ It specifies a wire format for review. Client support is not assumed.
 
 ## Trust and invitations
 
-Use the [Groups profile of Fact Events](https://github.com/mmalmi/nostr-social-graph/blob/db3fb104f33dc208a828ad198bd9e5a738560ec2/nips/fact-events.md#groups).
+Use the [Groups profile of Fact Events](https://github.com/mmalmi/nostr-social-graph/blob/77fbbefb09a13b0168f7d67be2ce0752cb2cb847/nips/fact-events.md#groups).
 An **audience** here is a keyed group with a verified founding event
 (genesis), signed roster history and one current revision (head). Its
 epoch key lets all current members read. It conveys no authority to publish,
@@ -187,7 +187,7 @@ kind `30064` roots. Existing Drive events need a versioned migration.
 
 1. Accept signed Drive evidence directly, for example by QR, or look up a
    linked social npub. Drive publishes signed
-   [identity roster operations and key acceptances](https://github.com/mmalmi/nostr-social-graph/blob/db3fb104f33dc208a828ad198bd9e5a738560ec2/nips/fact-events.md#nostr-identity)
+   [identity roster operations and key acceptances](https://github.com/mmalmi/nostr-social-graph/blob/77fbbefb09a13b0168f7d67be2ce0752cb2cb847/nips/fact-events.md#nostr-identity)
    on relays. Observers can learn device public keys and profile admin
    capabilities. A public social link also connects that roster to the
    npub. A social account is optional.
@@ -199,9 +199,10 @@ kind `30064` roots. Existing Drive events need a versioned migration.
    Social linkage alone grants no device approval, recovery or file access.
    Recovery authority requires a separate grant. A different founding
    operation requires a new invitation.
-3. Follow the pinned profile's signed updates. Verify ancestry, signer
-   authority and revocations. Require an active AppKey with permission to
-   receive wrapped secrets and its own valid acceptance of the enrollment.
+3. Apply the [identity continuity rules](https://github.com/mmalmi/nostr-social-graph/blob/77fbbefb09a13b0168f7d67be2ce0752cb2cb847/nips/identity-continuity.md)
+   to the pinned history. Verify ancestry, signer authority, removals and
+   withdrawals. Require an active AppKey with permission to receive
+   wrapped secrets and a signed acceptance of its exact enrollment.
    On folder-admin sync, automatically admit eligible devices under the
    profile's existing role, subject to the limits below. A device cannot
    exercise permissions beyond its own capabilities. Keep incomplete or
@@ -216,6 +217,23 @@ for each import. Track direct grants independently.
 imported revision and pending profiles. Removing one source preserves any
 independent grant. A verified device revocation applies across all sources.
 
+#### One signed policy per folder
+
+Keep the folder owner profile separate from the optional Groups `owner`
+key. By default leave that key unset so the group can replace any device.
+Record at least one explicitly confirmed enrollment per invited profile
+as a starting point for automatic approvals.
+
+Each private signed snapshot names its parents, folder group genesis
+and head, applied profile heads, roles, device pubkeys and exact enrollment
+IDs. Distinguish explicit confirmations from automatic admissions. Record
+holds, rejections, revocations and each removed writer's last accepted
+update. Pin the initial snapshot at invitation. Require a folder admin
+authorized by every parent to sign each update. If snapshots diverge,
+pause grants and writes until a signed merge covers all heads and matches
+the reconciled group. Never order by time. Private checks may prompt a
+pause or signed decision. They cannot edit shared grants.
+
 #### Automatic admission
 
 - Default to **10 active devices per other profile per shared folder**.
@@ -223,12 +241,16 @@ independent grant. A verified device revocation applies across all sources.
   exceptions. Store the configurable limit with the signed folder policy.
   The owner's devices are exempt, even in shared folders. This policy
   places no device limit on the owner's own Drive.
-- Keep existing valid admissions even when lowering the limit. Fill open
-  slots in ascending `(key_added_at, op_id, pubkey)` order using the signed
-  enrollment time and lowercase hex identifiers. Excess devices need
-  explicit folder-admin approval. Show the pending count and withhold
-  keys until approval, even if a slot later opens. Never silently evict an
-  existing device.
+- Trace each approval path to an explicitly confirmed enrollment in the
+  signed policy. A clean self-retirement preserves the handover. A forced
+  removal, block, contest or hold breaks the path. Hold unconfirmed
+  dependents, including previously auto-admitted devices. An automatic
+  admission cannot establish independent confirmation.
+- Keep valid admissions when lowering the limit. If a batch exceeds the
+  remaining slots, ask the folder admin to choose. Record the pending
+  enrollment IDs in the signed policy and withhold their keys until
+  explicitly approved, even if slots open. Claimed dates cannot win a
+  slot. Notify folder admins of each addition.
 - Batch additions and rate-limit them separately for each profile in each
   share. Persist the budget across syncs, including device replacements.
   A device leaving frees a slot without refunding the addition budget.
@@ -240,7 +262,8 @@ independent grant. A verified device revocation applies across all sources.
   limits, including envelope overhead. The Groups rumor limit is 40,000
   UTF-8 bytes. Reserve space for existing admissions and owner devices
   first. If an addition cannot fit, keep it pending and warn the admin.
-  Manual approval cannot bypass a wire limit. Never truncate a roster.
+  A larger roster needs another authenticated private transport. Manual
+  approval cannot bypass a wire limit. Never truncate a roster.
 
 #### Revocation and recovery
 
@@ -253,13 +276,28 @@ concurrent additions. A new roster entry or a vacant slot cannot reactivate
 a blocked key. It needs fresh eligibility and explicit folder-admin approval
 that acknowledges the removal.
 
-Remove all admitted keys that lost access in one sync pass, including lost
-owner devices. Immediately rotate the folder epoch and root key once for
-that batch and deliver only to remaining devices. If publication fails,
-block new writes under the old epoch. If a member loses their
-last device, keep the pinned profile and role with zero devices. A fresh
-device authorized under the same ancestry can restore access. Removing
-the profile's last membership grant instead ends automatic admission.
+If a laptop removes the phone that approved it, exclude the phone.
+Keep the laptop if its enrollment was independently confirmed in the
+signed policy and is still eligible. Otherwise hold it for explicit
+review. Concurrent mutual removals hold both. A hold suspends delivery
+without declaring a final revocation. Require explicit signed approval
+and current eligibility to clear it.
+
+Stop delivery to all held and revoked devices, including owner devices.
+Exclude them in one signed group update and rotate the epoch and root
+key once for that batch. On every group head change, even an addition,
+republish the latest merged folder root wrapped for the new head. Never
+give a new device an old epoch key. If publication fails, block writes
+under the old epoch. Keep a member's profile and role with zero devices
+until the last membership grant ends. A new eligible device can restore
+access under the same policy.
+
+If the group has a permanent owner key that must leave, or no trusted
+admin can reconcile the heads, start a new group. Review the roster,
+generate fresh secrets and confirm the new pin with a fresh invitation
+for each member. Require the resource owner's approval for the new
+audience. If the root author key is lost or compromised, change it too.
+Never follow a replacement group automatically.
 
 Accept the signed role snapshot and matching folder group head together.
 Bind each signed Drive update to both in protected metadata. Require an
@@ -274,7 +312,7 @@ by a writer unaware of the change.
 
 The [machine-readable vector](../test-vectors/spec-vectors.json) named
 `private-group-directory` encrypts the canonical empty directory. It uses
-the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/db3fb104f33dc208a828ad198bd9e5a738560ec2/fixtures/groups.json)
+the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/77fbbefb09a13b0168f7d67be2ce0752cb2cb847/fixtures/groups.json)
 at its merged head. All keys and nonces below are test inputs only.
 The first 12 bytes of `stored` and `group_key` are their respective nonces.
 
