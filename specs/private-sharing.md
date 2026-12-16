@@ -12,7 +12,7 @@ Check client support before sharing.
 
 ## Trust and invitations
 
-An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/023f27e8f8d496aef4c27dd38046e3707c28803d/nips/fact-events.md#groups)
+An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/54d0cb42b71361cbd2150cc84747271dc842a38a/nips/fact-events.md#groups)
 with a shared read key. Its first signed roster is the **genesis**.
 Each revision starts an **epoch** with a fresh key. Access requires a
 single verified current revision (**head**). The key lets members read.
@@ -157,19 +157,27 @@ migration.
 #### First contact and continuing trust
 
 1. Check signed Drive evidence directly, for example by QR code, or find
-   a linked npub. Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/023f27e8f8d496aef4c27dd38046e3707c28803d/nips/fact-events.md#nostr-identity)
+   a linked npub. Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/54d0cb42b71361cbd2150cc84747271dc842a38a/nips/fact-events.md#nostr-identity)
    reveal device keys and admin rights. A public link also reveals the npub.
 2. If using an npub, verify the profile admin's link and the social
    key's acceptance. Linking or unlinking grants no rights, including
    recovery, and cannot redirect access. In all cases confirm and pin
    the profile UUID, founding event ID and verified heads. A different
    founding event needs a new invitation.
-3. Follow the [pinned history](https://github.com/mmalmi/nostr-social-graph/blob/023f27e8f8d496aef4c27dd38046e3707c28803d/nips/identity-continuity.md).
+3. Use [continuity v1](https://github.com/mmalmi/nostr-social-graph/blob/54d0cb42b71361cbd2150cc84747271dc842a38a/nips/identity-continuity.md)
+   for every pinned profile. Never fall back to date ordering.
    Check ancestry, signer rights, removals and withdrawals. Each active
    AppKey must accept its exact enrollment and be allowed to receive
    wrapped secrets. Allow only actions permitted by both the profile
    role and the device's capabilities. Keep incomplete or conflicting
    additions pending and keep listening.
+
+Social recovery keeps the profile's UUID and founding ID. Keep the
+folder pinned to the roster root behind its approved profile head.
+Never admit devices from a new root automatically. A friend's report
+can prompt review but cannot grant or revoke access. A folder admin
+must separately verify the person and issue a new invitation. Review
+old grants and rotate exposed keys.
 
 #### One signed policy per folder
 
@@ -177,11 +185,10 @@ Use a folder group of admitted AppKeys, including owner devices. The
 folder owner is a profile. Leave the optional permanent group `owner`
 key unset by default so any device can be replaced.
 
-Pin the first private signed snapshot at invitation. Each snapshot records
-its parents, group genesis and head, profile references and applied heads,
-roles, device keys and enrollment IDs. Record explicit confirmations
-separately from automatic admissions, holds, rejections and revocations.
-Save each removed writer's last accepted update.
+Pin the first [signed policy](#folder-policy-format) at invitation.
+It binds one folder to one group and records the approved enrollments.
+If the policy is missing or unsupported, pause access and writes.
+Never fall back to the group roster alone.
 
 When the owner pairs a replacement, offer to confirm its exact enrollment
 in each folder's signed policy after a direct check. Do this while a
@@ -192,6 +199,14 @@ snapshots, pause grants and writes until a signed merge covers every head
 and matches the merged group. Even a former admin can cause a conflict
 by signing from an older revision. Dates and private checks cannot change
 grants.
+
+Trust the direct confirmations in the first pinned policy. For each
+later confirmation, remember the signer of the update that first
+marked the device `confirmed`. Copying a row never confirms it again.
+On forced removal of a folder admin, hold devices confirmed only
+through that admin, including indirect approvals. A held device cannot
+sign its way back in. An unaffected admin must check it directly and
+sign its return.
 
 Folder admins can import an external group's members as readers without
 sharing that group's secret. Pin each source genesis and imported revision.
@@ -210,8 +225,16 @@ the existing role. Notify folder admins of every addition.
 - **Approval.** Explicitly confirm at least one enrollment per invited
   profile. Trace each device to a confirmed enrollment in the signed policy.
   A clean retirement preserves that path. Forced removal, a block, a hold
-  or a dispute breaks it. Hold unchecked dependents, even those previously
-  admitted automatically. Automatic admission never counts as confirmation.
+  or a dispute breaks it. Hold unchecked dependents, even those admitted
+  automatically. Automatic admission never counts as confirmation.
+- **Independent check.** If the phone is removed, an eligible laptop can
+  stay through a verified device check by a directly confirmed tablet.
+  The tablet needs no admin rights. First resolve removal without the
+  laptop's help.
+  Record the claim ID in the signed policy. The check covers only that
+  enrollment. It cannot justify a removal or the laptop's own approvals.
+  A late claim needs a new signed decision. If the tablet or proof stops
+  qualifying, hold the laptop unless another valid path remains.
 - **Count.** Default to **10 active devices per other profile per folder**.
   Save the limit in the signed policy. Count distinct admitted AppKeys
   across all grants and exceptions. Exempt the owner's devices. Lowering
@@ -271,11 +294,74 @@ writer or admin rights before publishing and on receipt. Pause writes on
 gaps or conflicts. Once a revocation is known, quarantine old epoch writes.
 Reauthorize and re-encrypt queued edits before sending.
 
+### Folder policy format
+
+Sign a private kind `7368` event with empty content. Encrypt the whole
+event for authorized devices. Verify its ID, signature and parents
+back to the pinned first policy. Each event gives the full policy.
+Use these tags in order, repeating rows after `limit` as needed.
+
+```json
+[
+  ["i", "<group-genesis>", "subject"],
+  ["type", "drive_folder_policy_v1"],
+  ["root", "<author>", "<exact d>"],
+  ["group_head", "<group-revision>"],
+  ["limit", "10"],
+  ["e", "<parent-policy-id>", "", "prev"],
+  ["profile", "<uuid>", "<founding-id>", "<applied-head>", "<role>"],
+  ["device", "<founding-id>", "<add-id>", "<pubkey>", "<state>", "<check-id or empty>"],
+  ["source", "<imported-group-genesis>", "<revision>"],
+  ["via", "<source-genesis>", "<add-id>"],
+  ["cutoff", "<removed-writer-add-id>", "<last-accepted-update-id or empty>"]
+]
+```
+
+Use lowercase hyphenated UUIDs, 64 lowercase hex digits for IDs and keys,
+and positive decimal limits without leading zeros. Sort each repeated
+block lexically by its fields in order. Reject unknown tags, wrong
+counts, duplicates, conflicting rows and references to absent rows.
+Keep missing external proofs pending.
+
+- **Parents.** The first policy has none. A confirmed owner device that
+  administers the group signs it. Later policies link all reviewed heads.
+  Keep the root, group genesis and owner profile fixed. The group head
+  must equal or descend from each parent's group head.
+- **Profiles.** One row per founding ID. Exactly one `owner`. Other
+  direct roles are `admin`, `writer`, `reader` or `none`. A profile with
+  `none` needs a `via` grant for each admitted device. Write access
+  requires `writer` or higher and the device's `write` capability.
+  Group admins must be confirmed devices with an `owner` or `admin`
+  role. Only those admins may sign policy changes.
+- **Devices.** One row per add. Use `confirmed` only after a folder
+  admin directly checks that enrollment. The `confirmed` and `auto`
+  keys must exactly match the group members. Exclude `pending`, `held`, `rejected`
+  and `revoked` keys. Include a check ID only when an `auto` row relies
+  on that proof. Verify the checker's `confirmed` row in the same profile.
+  A check never promotes a device to `confirmed`.
+- **Sources and cutoffs.** Pin each imported revision once. Each `via`
+  links one imported member key to its verified add and grants read
+  access only. Keep one cutoff per removed writer, empty if no update
+  was accepted. Retain revocations and cutoffs across merges.
+
 ## Interoperability vector
+
+The [signed folder policies](../test-vectors/drive-policy-v1.json)
+use the four Groups revisions below. The left branch removes Alice's
+phone and holds her laptop. The right branch admits the laptop. In
+either order, pause until the merge. The merge cites the confirmed
+tablet's check, keeps the laptop and excludes the phone. Without the
+proof, withhold keys. The merged policy ID is
+`a446b140928ccc332a93a010e11207dced9c29496bf1e3c72056044973089c63`.
+
+Verify each Nostr ID and BIP-340 signature. For reproduction, fill
+each 32-byte test secret with one repeated byte. Use 01 for the owner,
+02 for the tablet, 03 for the phone and 04 for the laptop. Use 32 zero
+bytes of auxiliary randomness for these test signatures only.
 
 The [machine-readable vector](../test-vectors/spec-vectors.json) named
 `private-group-directory` encrypts the canonical empty directory. It uses
-the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/023f27e8f8d496aef4c27dd38046e3707c28803d/fixtures/groups.json)
+the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/54d0cb42b71361cbd2150cc84747271dc842a38a/fixtures/groups.json)
 at its merged head. All keys and nonces below are test inputs only.
 The first 12 bytes of `stored` and `group_key` are their respective nonces.
 

@@ -566,5 +566,13 @@
     "root_hash": "3cfa933d2f5a89c805080e56a7e269a0e5ae6a533bd90bbc93c07288f8850324",
     "resource": "htree:30064:v1:1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f:7465616d2fc3a974c3a9:3cfa933d2f5a89c805080e56a7e269a0e5ae6a533bd90bbc93c07288f8850324",
     "group_key": "c0c1c2c3c4c5c6c7c8c9cacb00435499a39addde76207aa2c4d0ed6d0cb901413c49396abee3ce3bae3b63446f3bcb31e0e4a93da6f531b0834868321a"
+  },
+  {
+    "name": "drive-folder-policy",
+    "kind": "folder-policy",
+    "document": "specs/private-sharing.md",
+    "events": "test-vectors/drive-policy-v1.json",
+    "sha256": "8ed3a7e270a0c702f129e1f635fed6eff57f5072e9f50fa99ac2c53b955f5f65",
+    "merged_policy": "a446b140928ccc332a93a010e11207dced9c29496bf1e3c72056044973089c63"
   }
 ]

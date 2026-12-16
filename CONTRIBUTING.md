@@ -1,7 +1,8 @@
 # Contributing
 
-Open an issue for a protocol question or a pull request for a concrete change.
-Contributors from every implementation are welcome. Keep wire requirements
+Maintainers update `main` directly after the checks below pass.
+Contributors from every implementation are welcome to open an issue for a
+protocol question or a pull request for a concrete change. Keep wire requirements
 separate from library conveniences and application defaults.
 
 For a behavior change, describe which existing bytes, references, and readers

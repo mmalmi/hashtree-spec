@@ -107,6 +107,73 @@ for (const vector of vectors) {
     for (const field of ['d', 'encoded_key', 'stored', 'root_hash', 'resource', 'group_key']) {
       assert(document.includes(`${field}: ${vector[field]}`), vector.name);
     }
+  } else if (vector.kind === 'folder-policy') {
+    // Pin the reviewed signed bytes. Check IDs and relationships without
+    // adding a Nostr dependency to the standalone vector runner.
+    const raw = read(vector.events);
+    assert.equal(sha256(raw).toString('hex'), vector.sha256);
+    const { proofs, policy } = JSON.parse(raw);
+    const group = vectors.find(v => v.name === 'private-group-directory');
+    const rows = (event, name) => event.tags.filter(t => t[0] === name);
+    for (const event of [...Object.values(proofs), ...Object.values(policy)]) {
+      const { pubkey, created_at, kind, tags, content, id, sig } = event;
+      assert.equal(kind, 7368);
+      assert.equal(content, '');
+      const bytes = JSON.stringify([0, pubkey, created_at, kind, tags, content]);
+      assert.equal(sha256(bytes).toString('hex'), id);
+      assert.match(sig, /^[0-9a-f]{128}$/);
+    }
+    const { genesis, left, right, merge } = policy;
+    const { phone, tablet, tabletAccept, laptop, check, remove } = proofs;
+    const parents = event => rows(event, 'e').map(t => t[1]);
+    assert.deepEqual(parents(genesis), []);
+    for (const branch of [left, right]) assert.deepEqual(parents(branch), [genesis.id]);
+    assert.deepEqual(parents(merge), [left.id, right.id].sort());
+    for (const event of Object.values(policy)) {
+      assert.deepEqual(rows(event, 'i'), [['i', group.genesis, 'subject']]);
+      assert.deepEqual(rows(event, 'root'), [['root', group.publisher, group.d]]);
+      assert.deepEqual(rows(event, 'type'), [['type', 'drive_folder_policy_v1']]);
+    }
+    assert.deepEqual(rows(merge, 'group_head'), [['group_head', group.head]]);
+    assert.deepEqual(rows(remove, 'target_pubkey'), [['target_pubkey', phone.pubkey]]);
+    const device = (event, add) => rows(event, 'device').find(t => t[2] === add.id);
+    assert.equal(device(left, laptop)[4], 'held');
+    assert.equal(device(right, laptop)[4], 'auto');
+    // Test the decisions separately from byte integrity. These are the
+    // common admins and merged members in the pinned Groups example.
+    const admins = [group.publisher, tabletAccept.pubkey];
+    const members = [...admins, proofs.laptopAccept.pubkey].sort();
+    function checkMerge(event, claim) {
+      assert(admins.includes(event.pubkey), 'non-admin signer');
+      assert.equal(device(event, phone)[4], 'revoked', 'revived enrollment');
+      assert.equal(device(event, tablet)[4], 'confirmed', 'checker unavailable');
+      const admitted = rows(event, 'device').filter(t => ['confirmed', 'auto'].includes(t[4]));
+      assert.deepEqual(admitted.map(t => t[3]).sort(), members, 'roster mismatch');
+      assert.deepEqual(device(event, laptop).slice(4), ['auto', claim.id], 'missing check');
+      assert.equal(claim.pubkey, tabletAccept.pubkey, 'wrong checker');
+      assert.deepEqual(rows(claim, 'issuer'), [
+        ['issuer', rows(phone, 'i')[0][1], phone.id, tablet.id, tabletAccept.id],
+      ], 'wrong checker enrollment');
+      assert.deepEqual(rows(claim, 'attribute'), [['attribute', 'device', laptop.id]], 'wrong target');
+    }
+    checkMerge(merge, check);
+    function reject(change, reason) {
+      const [event, claim] = structuredClone([merge, check]);
+      change(event, claim);
+      assert.throws(() => checkMerge(event, claim), reason);
+    }
+    reject(e => { device(e, laptop)[5] = ''; }, /missing check/);
+    for (const key of [phone.pubkey, proofs.laptopAccept.pubkey]) {
+      reject((_, c) => { c.pubkey = key; }, /wrong checker/);
+    }
+    reject((_, c) => { rows(c, 'issuer')[0][3] = phone.id; }, /wrong checker enrollment/);
+    reject((_, c) => { rows(c, 'attribute')[0][2] = phone.id; }, /wrong target/);
+    reject(e => { e.pubkey = proofs.laptopAccept.pubkey; }, /non-admin signer/);
+    reject(e => { device(e, laptop)[4] = 'held'; }, /roster mismatch/);
+    reject(e => { device(e, phone)[4] = 'confirmed'; }, /revived enrollment/);
+    reject(e => { device(e, tablet)[4] = 'revoked'; }, /checker unavailable/);
+    assert.equal(merge.id, vector.merged_policy);
+    assert(document.includes(merge.id));
   } else if (vector.kind === 'nhash') {
     assert.match(vector.root_hash, /^[0-9a-f]{64}$/);
     const keyTlv = vector.encoded_key ? '0521' + vector.encoded_key : '';
@@ -137,7 +204,7 @@ for (const vector of vectors) {
   console.log(`PASS ${vector.name}`);
 }
 
-assert.equal(vectors.length, 29, 'Update the expected count when adding reviewed vectors');
+assert.equal(vectors.length, 30, 'Update the expected count when adding reviewed vectors');
 const docs = ['README.md', 'CONTRIBUTING.md', ...readdirSync(resolve(root, 'specs')).map(name => `specs/${name}`)];
 let links = 0;
 for (const path of docs) {
