@@ -12,7 +12,7 @@ Check client support before sharing.
 
 ## Trust and invitations
 
-An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/476aa0612f53bfd5f79e21bb3d3d1bf509a44e49/nips/fact-events.md#groups)
+An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/023f27e8f8d496aef4c27dd38046e3707c28803d/nips/fact-events.md#groups)
 with a shared read key. Its first signed roster is the **genesis**.
 Each revision starts an **epoch** with a fresh key. Access requires a
 single verified current revision (**head**). The key lets members read.
@@ -157,14 +157,14 @@ migration.
 #### First contact and continuing trust
 
 1. Check signed Drive evidence directly, for example by QR code, or find
-   a linked npub. Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/476aa0612f53bfd5f79e21bb3d3d1bf509a44e49/nips/fact-events.md#nostr-identity)
+   a linked npub. Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/023f27e8f8d496aef4c27dd38046e3707c28803d/nips/fact-events.md#nostr-identity)
    reveal device keys and admin rights. A public link also reveals the npub.
 2. If using an npub, verify the profile admin's link and the social
    key's acceptance. Linking or unlinking grants no rights, including
    recovery, and cannot redirect access. In all cases confirm and pin
    the profile UUID, founding event ID and verified heads. A different
    founding event needs a new invitation.
-3. Follow the [pinned history](https://github.com/mmalmi/nostr-social-graph/blob/476aa0612f53bfd5f79e21bb3d3d1bf509a44e49/nips/identity-continuity.md).
+3. Follow the [pinned history](https://github.com/mmalmi/nostr-social-graph/blob/023f27e8f8d496aef4c27dd38046e3707c28803d/nips/identity-continuity.md).
    Check ancestry, signer rights, removals and withdrawals. Each active
    AppKey must accept its exact enrollment and be allowed to receive
    wrapped secrets. Allow only actions permitted by both the profile
@@ -198,6 +198,9 @@ sharing that group's secret. Pin each source genesis and imported revision.
 Track direct grants separately. Show the imported revision and pending
 profiles. Changes take effect on admin sync. Removing one source preserves
 independent grants. Device revocations apply across all sources.
+
+Private follows can suggest recipients locally. Let the folder admin
+choose whom to invite. Never share the list or turn edits into grants.
 
 #### Automatic admission
 
@@ -242,6 +245,11 @@ objections from admins confirmed in the policy before the dispute.
 A majority cannot release keys. A folder admin must verify current
 eligibility and sign each readmission.
 
+If only the laptop's approval path is in doubt, verify its exact active
+enrollment with Alice and sign an independent confirmation. If the
+enrollment itself is contested, require a fresh add and acceptance
+after recovery. Use a new key if the old one may have been copied.
+
 Stop delivery to held and revoked devices, including the owner's. Exclude
 them in one signed update. Rotate the epoch and root key once per batch.
 On every head change, even an addition, republish the latest merged root
@@ -267,7 +275,7 @@ Reauthorize and re-encrypt queued edits before sending.
 
 The [machine-readable vector](../test-vectors/spec-vectors.json) named
 `private-group-directory` encrypts the canonical empty directory. It uses
-the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/476aa0612f53bfd5f79e21bb3d3d1bf509a44e49/fixtures/groups.json)
+the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/023f27e8f8d496aef4c27dd38046e3707c28803d/fixtures/groups.json)
 at its merged head. All keys and nonces below are test inputs only.
 The first 12 bytes of `stored` and `group_key` are their respective nonces.
 
