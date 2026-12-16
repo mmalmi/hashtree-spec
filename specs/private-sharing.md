@@ -12,7 +12,7 @@ Check client support before sharing.
 
 ## Trust and invitations
 
-An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/54d0cb42b71361cbd2150cc84747271dc842a38a/nips/fact-events.md#groups)
+An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/6e2aa5549e83b69719d0ee79381d60298bfb47f6/nips/fact-events.md#groups)
 with a shared read key. Its first signed roster is the **genesis**.
 Each revision starts an **epoch** with a fresh key. Access requires a
 single verified current revision (**head**). The key lets members read.
@@ -145,10 +145,11 @@ link. Web clients can use an ordinary URL after accepting the invitation.
 
 ### Drive across devices
 
-Invite Alice's **profile**. Deliver keys to approved **devices** (AppKeys).
-Alice's phone can approve her laptop without a new invitation. Explain
-that anyone controlling a profile admin can add devices. Only folder
-admins grant membership and roles.
+Invite Alice's **profile**. Wrap secrets for approved **device keys**
+(`AppKey` in Drive). Apps on the same phone can have separate keys.
+Alice's phone can approve her laptop without a new invitation. Anyone
+controlling a profile admin can add devices. Only folder admins grant
+membership and roles.
 
 These proposed defaults use the wraps above for kind `30064` roots.
 Existing shares stay unchanged. Existing Drive events need a versioned
@@ -157,31 +158,43 @@ migration.
 #### First contact and continuing trust
 
 1. Check signed Drive evidence directly, for example by QR code, or find
-   a linked npub. Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/54d0cb42b71361cbd2150cc84747271dc842a38a/nips/fact-events.md#nostr-identity)
+   a linked npub. Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/6e2aa5549e83b69719d0ee79381d60298bfb47f6/nips/fact-events.md#nostr-identity)
    reveal device keys and admin rights. A public link also reveals the npub.
 2. If using an npub, verify the profile admin's link and the social
    key's acceptance. Linking or unlinking grants no rights, including
    recovery, and cannot redirect access. In all cases confirm and pin
    the profile UUID, founding event ID and verified heads. A different
    founding event needs a new invitation.
-3. Use [continuity v1](https://github.com/mmalmi/nostr-social-graph/blob/54d0cb42b71361cbd2150cc84747271dc842a38a/nips/identity-continuity.md)
+3. Use [continuity v1](https://github.com/mmalmi/nostr-social-graph/blob/6e2aa5549e83b69719d0ee79381d60298bfb47f6/nips/identity-continuity.md)
    for every pinned profile. Never fall back to date ordering.
    Check ancestry, signer rights, removals and withdrawals. Each active
-   AppKey must accept its exact enrollment and be allowed to receive
+   device key must accept its exact enrollment and be allowed to receive
    wrapped secrets. Allow only actions permitted by both the profile
    role and the device's capabilities. Keep incomplete or conflicting
    additions pending and keep listening.
 
-Social recovery keeps the profile's UUID and founding ID. Keep the
-folder pinned to the roster root behind its approved profile head.
-Never admit devices from a new root automatically. A friend's report
-can prompt review but cannot grant or revoke access. A folder admin
-must separately verify the person and issue a new invitation. Review
-old grants and rotate exposed keys.
+#### When a profile changes its roster root
+
+Social recovery keeps the UUID and founding ID. A request, friend's
+report or personal decision cannot change folder access.
+
+1. Once an unaffected folder admin verifies recovery with Alice, stop
+   automatic admission from the old roster. In a signed policy, hold all
+   its devices across all grants, keep revocations and writer cutoffs,
+   and rotate exposed keys. Keep the old head pinned until re-invitation.
+2. To restore access, the admin must separately invite Alice and sign
+   a policy confirming a directly checked enrollment under the new root.
+   Never carry approvals across roots. If no unaffected admin can act,
+   [start a new group](#revocation-and-recovery).
+
+While all of Alice's enrollments are held or revoked, none of her
+devices can join automatically. On a merge, the hold wins over
+concurrent admissions. Only an unaffected admin's explicit
+re-invitation can release it.
 
 #### One signed policy per folder
 
-Use a folder group of admitted AppKeys, including owner devices. The
+Use a group of admitted device keys, including owner devices. The
 folder owner is a profile. Leave the optional permanent group `owner`
 key unset by default so any device can be replaced.
 
@@ -236,7 +249,7 @@ the existing role. Notify folder admins of every addition.
   A late claim needs a new signed decision. If the tablet or proof stops
   qualifying, hold the laptop unless another valid path remains.
 - **Count.** Default to **10 active devices per other profile per folder**.
-  Save the limit in the signed policy. Count distinct admitted AppKeys
+  Save the limit in the signed policy. Count distinct admitted device keys
   across all grants and exceptions. Exempt the owner's devices. Lowering
   the limit never evicts valid devices.
 - **Overflow.** If a batch exceeds available slots, ask the folder admin
@@ -278,8 +291,8 @@ them in one signed update. Rotate the epoch and root key once per batch.
 On every head change, even an addition, republish the latest merged root
 wrapped for that head. Never give a newcomer an old epoch key. If publication
 fails, block writes under the old epoch. A profile keeps its role even
-with no devices. A new eligible device can restore access until the last
-membership grant ends.
+with no devices. An eligible device can restore access while a grant remains,
+subject to the holds above.
 
 If the permanent group owner key must leave or no trusted folder admin
 can resolve a hold or fork, start a new group and signed policy. Review
@@ -333,11 +346,19 @@ Keep missing external proofs pending.
   requires `writer` or higher and the device's `write` capability.
   Group admins must be confirmed devices with an `owner` or `admin`
   role. Only those admins may sign policy changes.
-- **Devices.** One row per add. Use `confirmed` only after a folder
-  admin directly checks that enrollment. The `confirmed` and `auto`
-  keys must exactly match the group members. Exclude `pending`, `held`, `rejected`
-  and `revoked` keys. Include a check ID only when an `auto` row relies
-  on that proof. Verify the checker's `confirmed` row in the same profile.
+- **Roster roots.** Follow all verified `prev` links from `applied-head`
+  to exactly one root, the founding event or an accepted recovery request.
+  Ignore `previous_root` for ancestry. Reject mixed roots. Compare with
+  every parent policy. A [root change](#when-a-profile-changes-its-roster-root)
+  requires every old enrollment held or revoked, all cutoffs preserved
+  and the first new enrollment `confirmed` by an unaffected folder admin.
+- **Devices.** One row per enrollment. Only `confirmed` and `auto` rows
+  under each profile's approved root grant membership. Their distinct
+  keys must exactly match the group. A surviving key may have a held
+  old enrollment and a confirmed new one. Use `confirmed` only after a
+  direct folder-admin check. Include a check ID only when an `auto`
+  row relies on that proof. Verify the checker's `confirmed` row in
+  the same profile.
   A check never promotes a device to `confirmed`.
 - **Sources and cutoffs.** Pin each imported revision once. Each `via`
   links one imported member key to its verified add and grants read
@@ -354,14 +375,21 @@ tablet's check, keeps the laptop and excludes the phone. Without the
 proof, withhold keys. The merged policy ID is
 `a446b140928ccc332a93a010e11207dced9c29496bf1e3c72056044973089c63`.
 
-Verify each Nostr ID and BIP-340 signature. For reproduction, fill
-each 32-byte test secret with one repeated byte. Use 01 for the owner,
-02 for the tablet, 03 for the phone and 04 for the laptop. Use 32 zero
-bytes of auxiliary randomness for these test signatures only.
+The [recovery example](../test-vectors/drive-recovery-v1.json) continues
+from that merge. The owner holds Alice's devices. Alice's new roster
+enrolls the same tablet key again. A separate invitation confirms only
+the new enrollment as a reader. The old one stays held. The invitation
+policy ID is `26f360023c4da149dad8e2a6e3d1e249063c5cb6210e82917f35f31c0a91951d`.
+
+Verify each Nostr ID and BIP-340 signature. For reproduction, fill each
+32-byte test secret with one repeated hex byte. Use 01 for the owner,
+02 for the tablet, 03 for the phone, 04 for the laptop and 05 for the
+new roster admin. Use 0e and 0f for the hold and invitation epoch keys.
+Use 32 zero bytes of auxiliary randomness for these test signatures only.
 
 The [machine-readable vector](../test-vectors/spec-vectors.json) named
 `private-group-directory` encrypts the canonical empty directory. It uses
-the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/54d0cb42b71361cbd2150cc84747271dc842a38a/fixtures/groups.json)
+the [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/6e2aa5549e83b69719d0ee79381d60298bfb47f6/fixtures/groups.json)
 at its merged head. All keys and nonces below are test inputs only.
 The first 12 bytes of `stored` and `group_key` are their respective nonces.
 

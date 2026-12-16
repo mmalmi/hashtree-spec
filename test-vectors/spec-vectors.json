@@ -574,5 +574,13 @@
     "events": "test-vectors/drive-policy-v1.json",
     "sha256": "8ed3a7e270a0c702f129e1f635fed6eff57f5072e9f50fa99ac2c53b955f5f65",
     "merged_policy": "a446b140928ccc332a93a010e11207dced9c29496bf1e3c72056044973089c63"
+  },
+  {
+    "name": "drive-folder-recovery",
+    "kind": "folder-recovery",
+    "document": "specs/private-sharing.md",
+    "events": "test-vectors/drive-recovery-v1.json",
+    "sha256": "bd93618d2e2726992cd06436bbe3837e3c653e20fd23fc3533048db4f443d1e3",
+    "invitation_policy": "26f360023c4da149dad8e2a6e3d1e249063c5cb6210e82917f35f31c0a91951d"
   }
 ]

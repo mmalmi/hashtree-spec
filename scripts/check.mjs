@@ -13,6 +13,25 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest();
 const vectors = JSON.parse(read('test-vectors/spec-vectors.json'));
 const seen = new Set();
 
+const rows = (event, name) => event.tags.filter(t => t[0] === name);
+
+// Pin reviewed signed bytes and recompute Nostr IDs without adding a
+// signature library to this standalone vector runner.
+function folderVector(vector) {
+  const raw = read(vector.events);
+  assert.equal(sha256(raw).toString('hex'), vector.sha256);
+  const data = JSON.parse(raw);
+  for (const event of Object.values(data).flatMap(section => Object.values(section))) {
+    const { pubkey, created_at, kind, tags, content, id, sig } = event;
+    assert.equal(kind, 7368);
+    assert.equal(content, '');
+    const bytes = JSON.stringify([0, pubkey, created_at, kind, tags, content]);
+    assert.equal(sha256(bytes).toString('hex'), id);
+    assert.match(sig, /^[0-9a-f]{128}$/);
+  }
+  return data;
+}
+
 for (const vector of vectors) {
   assert(!seen.has(vector.name), `Duplicate vector: ${vector.name}`);
   seen.add(vector.name);
@@ -108,21 +127,8 @@ for (const vector of vectors) {
       assert(document.includes(`${field}: ${vector[field]}`), vector.name);
     }
   } else if (vector.kind === 'folder-policy') {
-    // Pin the reviewed signed bytes. Check IDs and relationships without
-    // adding a Nostr dependency to the standalone vector runner.
-    const raw = read(vector.events);
-    assert.equal(sha256(raw).toString('hex'), vector.sha256);
-    const { proofs, policy } = JSON.parse(raw);
+    const { proofs, policy } = folderVector(vector);
     const group = vectors.find(v => v.name === 'private-group-directory');
-    const rows = (event, name) => event.tags.filter(t => t[0] === name);
-    for (const event of [...Object.values(proofs), ...Object.values(policy)]) {
-      const { pubkey, created_at, kind, tags, content, id, sig } = event;
-      assert.equal(kind, 7368);
-      assert.equal(content, '');
-      const bytes = JSON.stringify([0, pubkey, created_at, kind, tags, content]);
-      assert.equal(sha256(bytes).toString('hex'), id);
-      assert.match(sig, /^[0-9a-f]{128}$/);
-    }
     const { genesis, left, right, merge } = policy;
     const { phone, tablet, tabletAccept, laptop, check, remove } = proofs;
     const parents = event => rows(event, 'e').map(t => t[1]);
@@ -174,6 +180,86 @@ for (const vector of vectors) {
     reject(e => { device(e, tablet)[4] = 'revoked'; }, /checker unavailable/);
     assert.equal(merge.id, vector.merged_policy);
     assert(document.includes(merge.id));
+  } else if (vector.kind === 'folder-recovery') {
+    const { proofs: old, policy: { merge } } = folderVector(vectors.find(v => v.kind === 'folder-policy'));
+    const { proofs, policy: { hold, invite }, group } = folderVector(vector);
+    const { request, requestAccept, returningTablet: tablet, returningTabletAccept: accept } = proofs;
+    const founder = old.phone.id;
+    const uuid = rows(old.phone, 'i')[0][1];
+    const owner = old.owner.pubkey;
+    assert.deepEqual(rows(request, 'type'), [['type', 'identity_recovery']]);
+    assert.deepEqual(rows(request, 'previous_root'), [['previous_root', founder]]);
+    assert.deepEqual(rows(request, 'subject_genesis'), [['subject_genesis', founder]]);
+    for (const [add, ack] of [[request, requestAccept], [tablet, accept]]) {
+      assert.deepEqual(rows(add, 'i'), [['i', uuid, 'subject']]);
+      assert.deepEqual(rows(ack, 'i'), rows(add, 'i'));
+      assert.deepEqual(rows(ack, 'roster_op_id'), [['roster_op_id', add.id]]);
+      assert.deepEqual(rows(ack, 'purpose'), [['purpose', 'app']]);
+      assert.equal(add.pubkey, request.pubkey);
+    }
+    assert.equal(requestAccept.pubkey, request.pubkey);
+    assert.equal(accept.pubkey, old.tabletAccept.pubkey);
+    assert.deepEqual(rows(tablet, 'key_pubkey'), [['key_pubkey', accept.pubkey]]);
+
+    // Check ancestry separately from signatures so we can exercise a mixed fork.
+    function rosterRoot(head, addition = tablet) {
+      const history = new Map([old.phone, old.tablet, old.laptop, old.remove, request, addition]
+        .map(op => [op.id, op]));
+      const roots = new Set();
+      const pending = new Set([head]);
+      for (const id of pending) {
+        const op = history.get(id);
+        assert(op, 'missing roster history');
+        const parents = rows(op, 'e').filter(t => t[3] === 'prev');
+        if (!parents.length) roots.add(id);
+        for (const parent of parents) pending.add(parent[1]);
+      }
+      assert.equal(roots.size, 1, 'ambiguous roster root');
+      return [...roots][0];
+    }
+    const mixed = structuredClone(tablet);
+    mixed.tags.push(['e', old.remove.id, '', 'prev']);
+    assert.throws(() => rosterRoot(tablet.id, mixed), /ambiguous roster root/);
+    const profile = event => rows(event, 'profile').find(t => t[2] === founder);
+    assert.equal(rosterRoot(profile(merge)[3]), founder);
+    assert.deepEqual(profile(hold), profile(merge));
+    assert.deepEqual(profile(invite), ['profile', uuid, founder, tablet.id, 'reader']);
+    assert.equal(rosterRoot(profile(invite)[3]), request.id);
+
+    function checkTransition(event, parent, roster, returning) {
+      assert.equal(event.pubkey, owner, 'affected signer');
+      for (const tag of ['type', 'i', 'root']) assert.deepEqual(rows(event, tag), rows(merge, tag));
+      assert.equal(roster.pubkey, owner);
+      assert.deepEqual(rows(event, 'e'), [['e', parent.id, '', 'prev']]);
+      assert.deepEqual(rows(roster, 'e'), [['e', rows(parent, 'group_head')[0][1], '', 'replace']]);
+      assert.deepEqual(rows(event, 'group_head'), [['group_head', roster.id]]);
+      const devices = rows(event, 'device').filter(t => t[1] === founder);
+      for (const add of [old.phone, old.tablet, old.laptop]) {
+        const state = add === old.phone ? 'revoked' : 'held';
+        assert.equal(devices.find(t => t[2] === add.id)?.[4], state, 'old enrollment reopened');
+      }
+      assert.deepEqual(rows(event, 'cutoff').map(t => t[1]), [old.tablet.id, founder].sort(), 'lost cutoff');
+      const active = devices.filter(t => ['auto', 'confirmed'].includes(t[4]));
+      assert.deepEqual(active, returning ? [['device', founder, tablet.id, accept.pubkey, 'confirmed', '']] : [],
+        'missing explicit confirmation');
+      assert.deepEqual(rows(roster, 'member').map(t => t[1]), [owner, ...active.map(t => t[3])].sort());
+      assert.deepEqual(rows(roster, 'admin'), [['admin', owner]]);
+    }
+    checkTransition(hold, merge, group.hold, false);
+    checkTransition(invite, hold, group.invite, true);
+    assert.notDeepEqual(rows(group.hold, 'epoch'), rows(group.invite, 'epoch'));
+    for (const [id, state, reason] of [[old.tablet.id, 'confirmed', /old enrollment reopened/],
+      [tablet.id, 'auto', /missing explicit confirmation/]]) {
+      const changed = structuredClone(invite);
+      rows(changed, 'device').find(t => t[2] === id)[4] = state;
+      assert.throws(() => checkTransition(changed, hold, group.invite, true), reason);
+    }
+    const noCutoff = { ...invite, tags: invite.tags.filter(t => t[0] !== 'cutoff') };
+    assert.throws(() => checkTransition(noCutoff, hold, group.invite, true), /lost cutoff/);
+    const selfInvite = { ...invite, pubkey: accept.pubkey };
+    assert.throws(() => checkTransition(selfInvite, hold, group.invite, true), /affected signer/);
+    assert.equal(invite.id, vector.invitation_policy);
+    assert(document.includes(invite.id));
   } else if (vector.kind === 'nhash') {
     assert.match(vector.root_hash, /^[0-9a-f]{64}$/);
     const keyTlv = vector.encoded_key ? '0521' + vector.encoded_key : '';
@@ -204,7 +290,7 @@ for (const vector of vectors) {
   console.log(`PASS ${vector.name}`);
 }
 
-assert.equal(vectors.length, 30, 'Update the expected count when adding reviewed vectors');
+assert.equal(vectors.length, 31, 'Update the expected count when adding reviewed vectors');
 const docs = ['README.md', 'CONTRIBUTING.md', ...readdirSync(resolve(root, 'specs')).map(name => `specs/${name}`)];
 let links = 0;
 for (const path of docs) {
