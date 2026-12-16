@@ -69,6 +69,44 @@ for (const vector of vectors) {
     assert.equal(key.map((x, i) => x ^ secret[i]).toString('hex'), vector.masked);
     assert.equal(sha256(secret).subarray(0, 8).toString('hex'), vector.key_id);
     for (const value of [vector.masked, vector.key_id, vector.secret]) assert(document.includes(value));
+  } else if (vector.kind === 'group-key') {
+    const { publisher, d, genesis, head, root_hash, resource, group_key, encoded_key } = vector;
+    for (const id of [publisher, genesis, head, root_hash, vector.epoch_key]) assert.match(id, /^[0-9a-f]{64}$/);
+    assert.match(group_key, /^[0-9a-f]{122}$/);
+    assert.match(encoded_key, /^02[0-9a-f]{64}$/);
+    const epoch = Buffer.from(vector.epoch_key, 'hex');
+    assert.equal(sha256(epoch).toString('hex'), vector.epoch_digest);
+    const context = (author, name, hash) => `htree:30064:v1:${author}:${Buffer.from(name).toString('hex')}:${hash}`;
+    assert.equal(resource, context(publisher, d, root_hash));
+    const aad = (group, revision, target) => Buffer.from(JSON.stringify(['nostr-groups/v1', group, revision, target]));
+    const open = (key, bytes, associatedData) => {
+      const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+      if (associatedData) decipher.setAAD(associatedData);
+      decipher.setAuthTag(bytes.subarray(-16));
+      return Buffer.concat([decipher.update(bytes.subarray(12, -16)), decipher.final()]);
+    };
+    const wrap = Buffer.from(group_key, 'hex');
+    const binding = aad(genesis, head, resource);
+    const key = open(epoch, wrap, binding);
+    assert.equal(key.toString('hex'), encoded_key);
+    const stored = Buffer.from(vector.stored, 'hex');
+    assert.equal(sha256(stored).toString('hex'), root_hash);
+    const manifest = open(key.subarray(1), stored);
+    assert.equal(manifest.toString('hex'), vector.manifest);
+    assert.deepEqual(manifest, encodeManifest({ l: [], t: 2 }));
+    for (const other of [
+      aad(head, head, resource),
+      aad(genesis, genesis, resource),
+      aad(genesis, head, context(genesis, d, root_hash)),
+      aad(genesis, head, context(publisher, d.normalize('NFD'), root_hash)),
+      aad(genesis, head, context(publisher, d, genesis)),
+    ]) assert.throws(() => open(epoch, wrap, other));
+    const tampered = Buffer.from(wrap);
+    tampered[12] ^= 1;
+    assert.throws(() => open(epoch, tampered, binding));
+    for (const field of ['d', 'encoded_key', 'stored', 'root_hash', 'resource', 'group_key']) {
+      assert(document.includes(`${field}: ${vector[field]}`), vector.name);
+    }
   } else if (vector.kind === 'nhash') {
     assert.match(vector.root_hash, /^[0-9a-f]{64}$/);
     const keyTlv = vector.encoded_key ? '0521' + vector.encoded_key : '';
@@ -99,7 +137,7 @@ for (const vector of vectors) {
   console.log(`PASS ${vector.name}`);
 }
 
-assert.equal(vectors.length, 28, 'Update the expected count when adding reviewed vectors');
+assert.equal(vectors.length, 29, 'Update the expected count when adding reviewed vectors');
 const docs = ['README.md', 'CONTRIBUTING.md', ...readdirSync(resolve(root, 'specs')).map(name => `specs/${name}`)];
 let links = 0;
 for (const path of docs) {
@@ -124,6 +162,7 @@ for (const source of [
   sources.implementation,
   sources.encryption_suites,
   sources.paid_retrieval,
+  sources.groups,
 ]) {
   assert.match(source.revision, /^[0-9a-f]{40}$/);
   if (source.sha256) assert.match(source.sha256, /^[0-9a-f]{64}$/);

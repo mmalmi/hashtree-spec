@@ -60,5 +60,14 @@
       "test-vectors/paid-retrieval-vectors.json"
     ],
     "destination": "specs/paid-retrieval.md"
+  },
+  "groups": {
+    "repository": "https://github.com/mmalmi/nostr-social-graph",
+    "revision": "db3fb104f33dc208a828ad198bd9e5a738560ec2",
+    "paths": [
+      "nips/fact-events.md",
+      "fixtures/groups.json"
+    ],
+    "destination": "specs/private-sharing.md"
   }
 }

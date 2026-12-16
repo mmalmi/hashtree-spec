@@ -50,6 +50,7 @@ migration discussion before adoption.
 | [Directory manifests](specs/directory-manifests.md) | Shared MessagePack encoding, canonical metadata, and named entries |
 | [Chunked files and directory fanout](specs/chunked-files-and-fanout.md) | Ordered chunks, recursive files, and typed directory indexes |
 | [References](specs/references.md) | `htree` URLs, `nhash`, Nostr roots, and visibility |
+| [Private sharing](specs/private-sharing.md) | Optional group access to private roots, revocation and application guidance |
 | [Migration and compatibility](specs/migration.md) | Optional historical formats, their validation rules, and migration guidance |
 | [Paid retrieval](specs/paid-retrieval.md) | Optional exchange for paying a provider for blobs: messages, prices, accounts, and carriers |
 
@@ -83,10 +84,10 @@ node scripts/check.mjs
 ```
 
 The check uses only Node's standard library. It independently encodes the
-manifest vectors, reproduces CHK and randomized encryption, checks link-key masks and Bech32
-reference, re-encodes the paid-retrieval messages and prices, and checks document links
-and vector consistency. It is a focused
-vector check, not a complete conformance suite for a library or transport.
+manifest vectors, reproduces CHK and randomized encryption, checks link-key
+masks, private group wraps and Bech32 references, re-encodes paid-retrieval
+messages and prices, and checks document links and vector consistency. It is
+a focused vector check, not a complete conformance suite for a library or transport.
 
 ## Implementations and collaboration
 

@@ -108,7 +108,11 @@ state, matching the current Hashtree sharing profile. Clients compute
 
 Owner-private roots publish `selfEncryptedKey`, containing the 66-character
 lowercase root-key hex string encrypted to the event author using NIP-44
-version 2. Only the owner can recover the root key.
+version 2. With this tag alone, only the owner can recover the root key.
+The optional [private sharing extension](private-sharing.md) retains this tag
+and adds encrypted copies for authorized groups within the private scope.
+A client that does not understand these additional grants MUST NOT overwrite
+them or describe the audience as owner-only.
 
 Link-private roots MAY also publish `selfEncryptedKey` or `selfEncryptedLinkKey` so the owner can recover access without the shared link.
 
