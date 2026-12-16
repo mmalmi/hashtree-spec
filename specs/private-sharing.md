@@ -8,11 +8,9 @@ regardless of membership. The URL carries no secret.
 Check support for this [mutable reference](references.md#visibility) extension.
 Public, link-private and owner-private trees stay unchanged.
 
-[Publish](#publishing-a-root) · [Read](#reading-a-root) · [Revoke](#changes-recovery-and-limits) · [Git](#git-and-web-clients) · [Drive](#drive-across-devices) · [Test vectors](#interoperability-vector)
-
 ## Trust and invitations
 
-An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/7873532d2fbb6c2f9c8a772cf8807eff5006ddb2/nips/fact-events.md#groups)
+An **audience** is a [group](https://github.com/mmalmi/nostr-social-graph/blob/d8b82a89cd4987a82d5b2f1b7be46de448ed55e8/nips/fact-events.md#groups)
 with a shared read key. The first signed roster is its **genesis**.
 Each revision starts an **epoch** with a fresh key. Require one verified
 current revision (**head**). Editing, publishing, administration and
@@ -149,11 +147,11 @@ Existing Drive events require versioned migration.
 
 1. Verify signed evidence directly (e.g. QR) or check a linked npub
    against the profile admin's link and social key's acceptance.
-   Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/7873532d2fbb6c2f9c8a772cf8807eff5006ddb2/nips/fact-events.md#nostr-identity)
+   Public [rosters and acceptances](https://github.com/mmalmi/nostr-social-graph/blob/d8b82a89cd4987a82d5b2f1b7be46de448ed55e8/nips/fact-events.md#nostr-identity)
    reveal device keys and admin rights. Public links also expose the npub.
    Linking or unlinking cannot redirect access or grant rights, including recovery.
 2. Confirm and pin UUID, founding ID and verified heads. A different
-   founding event requires a new invitation. Apply [continuity v1](https://github.com/mmalmi/nostr-social-graph/blob/7873532d2fbb6c2f9c8a772cf8807eff5006ddb2/nips/identity-continuity.md)
+   founding event requires a new invitation. Apply [continuity v1](https://github.com/mmalmi/nostr-social-graph/blob/d8b82a89cd4987a82d5b2f1b7be46de448ed55e8/nips/identity-continuity.md)
    to ancestry, signer rights, removals and withdrawals. Never order by date.
 3. Require active devices to accept their exact enrollment and qualify
    for wrapped secrets. Enforce both profile role and device capabilities.
@@ -340,7 +338,7 @@ with one repeated hex byte. Use 01 owner, 02 tablet, 03 phone, 04 laptop,
 bytes of auxiliary randomness for test signatures only.
 
 [`private-group-directory`](../test-vectors/spec-vectors.json) encrypts
-the canonical empty directory at the merged [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/7873532d2fbb6c2f9c8a772cf8807eff5006ddb2/fixtures/groups.json)
+the canonical empty directory at the merged [Groups fixture](https://github.com/mmalmi/nostr-social-graph/blob/d8b82a89cd4987a82d5b2f1b7be46de448ed55e8/fixtures/groups.json)
 head. The first 12 bytes of `stored` and `group_key` are their respective
 nonces. All keys and nonces are test inputs only.
 
