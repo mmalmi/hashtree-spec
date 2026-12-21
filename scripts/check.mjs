@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeManifest } from './manifest.mjs';
+import { collectFileChunks, decodeManifest, resolvePath } from './reader.mjs';
 import { encodeBech32 } from './bech32.mjs';
 import { encodeBencode } from './bencode.mjs';
 
@@ -40,6 +41,13 @@ for (const vector of vectors) {
     const encoded = encodeManifest(vector.node);
     assert.equal(encoded.toString('hex'), vector.msgpack, vector.name);
     assert.equal(sha256(encoded).toString('hex'), vector.hash, vector.name);
+    const decoded = decodeManifest(encoded, { allowEncrypted: true });
+    assert.equal(encodeManifest(decoded).toString('hex'), vector.msgpack, `${vector.name} decode roundtrip`);
+    if (vector.node.l.some(link => Object.hasOwn(link, 'k'))) {
+      assert.throws(() => decodeManifest(encoded, { allowEncrypted: false }), /Encrypted links/);
+    } else {
+      assert.deepEqual(decodeManifest(encoded, { allowEncrypted: false }), decoded);
+    }
     assert(document.includes(`manifest_msgpack: ${vector.msgpack}`));
     assert(document.includes(`manifest_hash: ${vector.hash}`));
   } else if (vector.kind === 'chk') {
@@ -323,3 +331,53 @@ for (const source of [
 }
 console.log(`PASS ${docs.length} documents, ${links} local links, pinned source provenance`);
 console.log(`${vectors.length} vectors passed; 0 failures`);
+
+// Exercise the standalone read-only reference decoder/resolver against fanout and chunked trees.
+{
+  const blobs = new Map();
+  const put = (bytes) => {
+    const hash = sha256(bytes).toString('hex');
+    blobs.set(hash, bytes);
+    return hash;
+  };
+  const fetchBlob = async (hash) => blobs.get(hash) ?? null;
+
+  const chunkA = Buffer.from('hello ');
+  const chunkB = Buffer.from('world');
+  const hashA = put(chunkA);
+  const hashB = put(chunkB);
+  const fileHash = put(encodeManifest({
+    t: 1,
+    l: [
+      { h: hashA, s: chunkA.length, t: 0 },
+      { h: hashB, s: chunkB.length, t: 0 },
+    ],
+  }));
+  const child0Hash = put(encodeManifest({
+    t: 2,
+    l: [{ h: fileHash, n: 'a.txt', s: chunkA.length + chunkB.length, t: 1 }],
+  }));
+  const leafHash = put(Buffer.from('<h1>ok</h1>'));
+  const child1Hash = put(encodeManifest({
+    t: 2,
+    l: [{ h: leafHash, n: 'index.html', s: 11, t: 0 }],
+  }));
+  const rootHash = put(encodeManifest({
+    t: 3,
+    l: [
+      { h: child0Hash, m: { count: 1, first: 'a.txt', last: 'a.txt' }, s: 11, t: 2 },
+      { h: child1Hash, m: { count: 1, first: 'index.html', last: 'index.html' }, s: 11, t: 2 },
+    ],
+  }));
+
+  const resolvedFile = await resolvePath(rootHash, '/a.txt', fetchBlob);
+  assert.equal(resolvedFile?.h, fileHash);
+  assert.equal(resolvedFile?.t, 1);
+  const chunks = await collectFileChunks(resolvedFile, fetchBlob);
+  assert.deepEqual(chunks, [{ h: hashA, s: 6 }, { h: hashB, s: 5 }]);
+  const resolvedIndex = await resolvePath(rootHash, '/index.html', fetchBlob);
+  assert.equal(resolvedIndex?.h, leafHash);
+  assert.equal(await resolvePath(rootHash, '/missing.txt', fetchBlob), null);
+  assert.throws(() => decodeManifest(Buffer.concat([encodeManifest({ t: 2, l: [] }), Buffer.from([0])])), /Trailing/);
+  console.log('PASS standalone reader roundtrip and traversal checks');
+}

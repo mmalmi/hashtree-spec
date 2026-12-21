@@ -83,11 +83,13 @@ and hashes in the specifications. With Node.js 20 or later, run:
 node scripts/check.mjs
 ```
 
-The check uses only Node's standard library. It independently encodes the
-manifest vectors, reproduces CHK and randomized encryption, checks link-key
-masks, private group wraps and Bech32 references, re-encodes paid-retrieval
-messages and prices, and checks document links and vector consistency. It is
-a focused vector check, not a complete conformance suite for a library or transport.
+The check uses only Node's standard library. It independently encodes and
+decodes the manifest vectors (including the zero-dependency read-only
+[manifest reader](scripts/reader.mjs)), reproduces CHK and randomized
+encryption, checks link-key masks, private group wraps and Bech32 references,
+re-encodes paid-retrieval messages and prices, and checks document links and
+vector consistency. It is a focused vector check, not a complete conformance
+suite for a library or transport.
 
 ## Implementations and collaboration
 
