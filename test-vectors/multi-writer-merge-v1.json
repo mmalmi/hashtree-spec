@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "cid_identity_cases": [
+    {
+      "name": "encrypted-cid-matches-hash-only",
+      "left": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "right": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected": true
+    },
+    {
+      "name": "different-hashes-do-not-match",
+      "left": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "right": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "expected": false
+    }
+  ],
+  "coverage_cases": [
+    {
+      "name": "earlier-seq-same-cid-does-not-cover-later-seq",
+      "seq": 1,
+      "cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cand_seq": 2,
+      "cand_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": false
+    },
+    {
+      "name": "later-seq-covers-earlier-seq",
+      "seq": 3,
+      "cid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "cand_seq": 2,
+      "cand_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": true
+    }
+  ],
+  "merge_cases": [
+    {
+      "name": "unauthorized-writer-ignored",
+      "authorized_writers": ["alice"],
+      "snapshots": [
+        {
+          "writer_id": "alice",
+          "root": { "root_cid": "1111111111111111111111111111111111111111111111111111111111111111", "published_at": 100, "seq": 1 },
+          "entries": [{ "path": "a.txt", "hash": "1010101010101010101010101010101010101010101010101010101010101010", "size": 5 }]
+        },
+        {
+          "writer_id": "mallory",
+          "root": { "root_cid": "2222222222222222222222222222222222222222222222222222222222222222", "published_at": 999, "seq": 9 },
+          "entries": [{ "path": "a.txt", "hash": "9999999999999999999999999999999999999999999999999999999999999999", "size": 9 }]
+        }
+      ],
+      "expected": {
+        "entries": [{ "path": "a.txt", "source_writer_id": "alice", "identity_hash": "1010101010101010101010101010101010101010101010101010101010101010", "size": 5 }],
+        "suppressed_paths": [],
+        "tombstones": [],
+        "conflicts": []
+      }
+    },
+    {
+      "name": "causal-descendant-beats-clock-skew",
+      "authorized_writers": ["alice", "bob"],
+      "snapshots": [
+        {
+          "writer_id": "alice",
+          "root": { "root_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "published_at": 500, "seq": 1 },
+          "entries": [{ "path": "note.md", "hash": "0101010101010101010101010101010101010101010101010101010101010101", "size": 3 }]
+        },
+        {
+          "writer_id": "bob",
+          "root": {
+            "root_cid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "published_at": 100,
+            "seq": 1,
+            "observed": {
+              "alice": { "seq": 1, "root_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+            }
+          },
+          "entries": [{ "path": "note.md", "hash": "0202020202020202020202020202020202020202020202020202020202020202", "size": 4 }]
+        }
+      ],
+      "expected": {
+        "entries": [{ "path": "note.md", "source_writer_id": "bob", "identity_hash": "0202020202020202020202020202020202020202020202020202020202020202", "size": 4 }],
+        "suppressed_paths": [],
+        "tombstones": [],
+        "conflicts": []
+      }
+    },
+    {
+      "name": "concurrent-identical-whole-file-hash-converges",
+      "authorized_writers": ["alice", "bob"],
+      "snapshots": [
+        {
+          "writer_id": "alice",
+          "root": { "root_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "published_at": 200, "seq": 1 },
+          "entries": [{ "path": "same.bin", "hash": "1111111111111111111111111111111111111111111111111111111111111111", "content_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "size": 12 }]
+        },
+        {
+          "writer_id": "bob",
+          "root": { "root_cid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "published_at": 200, "seq": 1 },
+          "entries": [{ "path": "same.bin", "hash": "2222222222222222222222222222222222222222222222222222222222222222", "content_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "size": 12 }]
+        }
+      ],
+      "expected": {
+        "entries": [{ "path": "same.bin", "source_writer_id": "bob", "identity_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "size": 12 }],
+        "suppressed_paths": [],
+        "tombstones": [],
+        "conflicts": []
+      }
+    },
+    {
+      "name": "concurrent-divergent-write-write-conflict",
+      "authorized_writers": ["alice", "bob"],
+      "snapshots": [
+        {
+          "writer_id": "alice",
+          "root": { "root_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "published_at": 200, "seq": 1 },
+          "entries": [{ "path": "world/cell.bin", "hash": "1111111111111111111111111111111111111111111111111111111111111111", "size": 10 }]
+        },
+        {
+          "writer_id": "bob",
+          "root": { "root_cid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "published_at": 200, "seq": 1 },
+          "entries": [{ "path": "world/cell.bin", "hash": "2222222222222222222222222222222222222222222222222222222222222222", "size": 11 }]
+        }
+      ],
+      "expected": {
+        "entries": [{ "path": "world/cell.bin", "source_writer_id": "bob", "identity_hash": "2222222222222222222222222222222222222222222222222222222222222222", "size": 11 }],
+        "suppressed_paths": [],
+        "tombstones": [],
+        "conflicts": ["world/cell.bin"],
+        "conflict_kinds": { "world/cell.bin": "write_write" }
+      }
+    },
+    {
+      "name": "causal-tombstone-suppresses-observed-write",
+      "authorized_writers": ["alice", "bob"],
+      "snapshots": [
+        {
+          "writer_id": "alice",
+          "root": { "root_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "published_at": 300, "seq": 1 },
+          "entries": [{ "path": "old.txt", "hash": "1111111111111111111111111111111111111111111111111111111111111111", "size": 4 }]
+        },
+        {
+          "writer_id": "bob",
+          "root": {
+            "root_cid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "published_at": 150,
+            "seq": 1,
+            "parents": [{ "writer_id": "alice", "seq": 1, "root_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }]
+          },
+          "tombstones": [{ "path": "old.txt", "tombstoned_at": 150 }]
+        }
+      ],
+      "expected": {
+        "entries": [],
+        "suppressed_paths": ["old.txt"],
+        "tombstones": [{ "path": "old.txt", "source_writer_id": "bob", "tombstoned_at": 150 }],
+        "conflicts": []
+      }
+    },
+    {
+      "name": "concurrent-write-delete-conflict",
+      "authorized_writers": ["alice", "bob"],
+      "snapshots": [
+        {
+          "writer_id": "alice",
+          "root": { "root_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "published_at": 200, "seq": 1 },
+          "entries": [{ "path": "doc.txt", "hash": "1111111111111111111111111111111111111111111111111111111111111111", "size": 7 }]
+        },
+        {
+          "writer_id": "bob",
+          "root": { "root_cid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "published_at": 210, "seq": 1 },
+          "tombstones": [{ "path": "doc.txt", "tombstoned_at": 210 }]
+        }
+      ],
+      "expected": {
+        "entries": [],
+        "suppressed_paths": ["doc.txt"],
+        "tombstones": [{ "path": "doc.txt", "source_writer_id": "bob", "tombstoned_at": 210 }],
+        "conflicts": ["doc.txt"],
+        "conflict_kinds": { "doc.txt": "write_delete" }
+      }
+    },
+    {
+      "name": "same-root-barrier-tombstone-preserves-own-write",
+      "authorized_writers": ["alice"],
+      "snapshots": [
+        {
+          "writer_id": "alice",
+          "root": { "root_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "published_at": 300, "seq": 2 },
+          "entries": [{ "path": "item", "hash": "3333333333333333333333333333333333333333333333333333333333333333", "size": 8 }],
+          "tombstones": [{ "path": "item", "tombstoned_at": 300 }]
+        }
+      ],
+      "expected": {
+        "entries": [{ "path": "item", "source_writer_id": "alice", "identity_hash": "3333333333333333333333333333333333333333333333333333333333333333", "size": 8 }],
+        "suppressed_paths": [],
+        "tombstones": [{ "path": "item", "source_writer_id": "alice", "tombstoned_at": 300 }],
+        "conflicts": []
+      }
+    },
+    {
+      "name": "local-only-fills-absent-paths-only",
+      "authorized_writers": ["alice", "bob"],
+      "snapshots": [
+        {
+          "writer_id": "alice",
+          "root": { "root_cid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "published_at": 100, "seq": 1 },
+          "entries": [{ "path": "shared.txt", "hash": "1111111111111111111111111111111111111111111111111111111111111111", "size": 2 }]
+        },
+        {
+          "writer_id": "bob",
+          "root": { "root_cid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "published_at": 900, "seq": 5, "local_only": true },
+          "entries": [
+            { "path": "shared.txt", "hash": "9999999999999999999999999999999999999999999999999999999999999999", "size": 9 },
+            { "path": "cached.txt", "hash": "4444444444444444444444444444444444444444444444444444444444444444", "size": 6 }
+          ]
+        }
+      ],
+      "expected": {
+        "entries": [
+          { "path": "cached.txt", "source_writer_id": "bob", "identity_hash": "4444444444444444444444444444444444444444444444444444444444444444", "size": 6 },
+          { "path": "shared.txt", "source_writer_id": "alice", "identity_hash": "1111111111111111111111111111111111111111111111111111111111111111", "size": 2 }
+        ],
+        "suppressed_paths": [],
+        "tombstones": [],
+        "conflicts": []
+      }
+    }
+  ]
+}

@@ -51,6 +51,7 @@ migration discussion before adoption.
 | [Chunked files and directory fanout](specs/chunked-files-and-fanout.md) | Ordered chunks, recursive files, and typed directory indexes |
 | [References](specs/references.md) | `htree` URLs, `nhash`, Nostr roots, and visibility |
 | [Private sharing](specs/private-sharing.md) | Optional group access to private roots, revocation and application guidance |
+| [Multi-writer merge](specs/multi-writer-merge.md) | Optional causal multi-writer path merge, `.hashtree/` metadata, tombstones, and conflicts |
 | [Migration and compatibility](specs/migration.md) | Optional historical formats, their validation rules, and migration guidance |
 | [Paid retrieval](specs/paid-retrieval.md) | Optional exchange for paying a provider for blobs: messages, prices, accounts, and carriers |
 

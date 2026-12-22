@@ -582,5 +582,12 @@
     "events": "test-vectors/drive-recovery-v1.json",
     "sha256": "bd93618d2e2726992cd06436bbe3837e3c653e20fd23fc3533048db4f443d1e3",
     "invitation_policy": "26f360023c4da149dad8e2a6e3d1e249063c5cb6210e82917f35f31c0a91951d"
+  },
+  {
+    "name": "multi-writer-merge",
+    "kind": "multi-writer-merge",
+    "document": "specs/multi-writer-merge.md",
+    "cases": "test-vectors/multi-writer-merge-v1.json",
+    "sha256": "03846a7016cd1ee359e4230ab0cc2c32c73f74f5d7696f574733a8689509de2f"
   }
 ]

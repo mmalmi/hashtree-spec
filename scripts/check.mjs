@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeManifest } from './manifest.mjs';
+import { cidIdentityMatches, mergeCausalSnapshots, rootReferenceCovers } from './merge.mjs';
 import { collectFileChunks, decodeManifest, resolvePath } from './reader.mjs';
 import { encodeBech32 } from './bech32.mjs';
 import { encodeBencode } from './bencode.mjs';
@@ -292,13 +293,43 @@ for (const vector of vectors) {
     const due = (bytes * msat + per - 1n) / per;
     assert.equal(String(due > minimum ? due : minimum), vector.price_msat, vector.name);
     assert(document.includes(`| \`${vector.bytes}\` | \`price_msat: ${vector.price_msat}\` |`), vector.name);
+  } else if (vector.kind === 'multi-writer-merge') {
+    const raw = read(vector.cases);
+    assert.equal(sha256(raw).toString('hex'), vector.sha256, vector.name);
+    const suite = JSON.parse(raw);
+    assert.equal(suite.version, 1, vector.name);
+    for (const c of suite.cid_identity_cases) {
+      assert.equal(cidIdentityMatches(c.left, c.right), c.expected, c.name);
+      assert.equal(cidIdentityMatches(c.right, c.left), c.expected, `${c.name} symmetry`);
+    }
+    for (const c of suite.coverage_cases) {
+      assert.equal(rootReferenceCovers(c.seq, c.cid, c.cand_seq, c.cand_cid), c.expected, c.name);
+    }
+    for (const c of suite.merge_cases) {
+      const checkOrder = (snaps, label) => {
+        const res = mergeCausalSnapshots(c.authorized_writers, snaps);
+        assert.deepEqual(res.entries, c.expected.entries, `${c.name} (${label}) entries`);
+        assert.deepEqual(res.suppressed_paths, c.expected.suppressed_paths, `${c.name} (${label}) suppressed`);
+        assert.deepEqual(res.tombstones, c.expected.tombstones, `${c.name} (${label}) tombstones`);
+        assert.deepEqual(res.conflicts, c.expected.conflicts, `${c.name} (${label}) conflicts`);
+        if (c.expected.conflict_kinds) {
+          for (const [path, kind] of Object.entries(c.expected.conflict_kinds)) {
+            const detail = res.conflict_details.find(d => d.path === path);
+            assert.equal(detail?.kind, kind, `${c.name} (${label}) conflict kind ${path}`);
+          }
+        }
+      };
+      checkOrder(c.snapshots, 'forward');
+      checkOrder([...c.snapshots].reverse(), 'reverse');
+      checkOrder([...c.snapshots, ...c.snapshots], 'idempotent');
+    }
   } else {
     throw new Error(`Unknown vector kind: ${vector.kind}`);
   }
   console.log(`PASS ${vector.name}`);
 }
 
-assert.equal(vectors.length, 31, 'Update the expected count when adding reviewed vectors');
+assert.equal(vectors.length, 32, 'Update the expected count when adding reviewed vectors');
 const docs = ['README.md', 'CONTRIBUTING.md', ...readdirSync(resolve(root, 'specs')).map(name => `specs/${name}`)];
 let links = 0;
 for (const path of docs) {
