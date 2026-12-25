@@ -154,6 +154,29 @@
     "blob_hash": "819b3a52aa2550b762399299892a6b613b7071c57d95787a1915310afd50fc7b"
   },
   {
+    "name": "chk-deflate-hello-repeat",
+    "kind": "chk-deflate",
+    "document": "specs/chk-encryption.md",
+    "plaintext": "68656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f",
+    "deflated": "cb48cdc9c957c820960400",
+    "chk_key": "3b5a6262aa129244644e8ce77744dd42d99838642cb52d5e2c3efe0761db9ab7",
+    "encoded_key": "033b5a6262aa129244644e8ce77744dd42d99838642cb52d5e2c3efe0761db9ab7",
+    "ciphertext": "979b95402c9eb35316c7a5173276f6d55b2f4b37d8ba7b9857b583",
+    "blob_hash": "27021ef9ccaa078474c567a01dcf8ef659c3c0ff73460766379124a7f87a93df"
+  },
+  {
+    "name": "rnd-deflate-hello-repeat",
+    "kind": "rnd-deflate",
+    "document": "specs/chk-encryption.md",
+    "plaintext": "68656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f",
+    "deflated": "cb48cdc9c957c820960400",
+    "raw_key": "0404040404040404040404040404040404040404040404040404040404040404",
+    "nonce": "000102030405060708090a0b",
+    "encoded_key": "040404040404040404040404040404040404040404040404040404040404040404",
+    "ciphertext": "000102030405060708090a0bf0ccdeb85d379ab8c1a33824d3ba52af95a8aeec6a0ef8a5d1727a",
+    "blob_hash": "d47e504f66cbf9a115898a27629771b9485e03b108e91a1881f0e4b818b4ef55"
+  },
+  {
     "name": "mixed-suite-directory",
     "kind": "manifest",
     "document": "specs/migration.md",

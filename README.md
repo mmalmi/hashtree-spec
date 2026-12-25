@@ -26,8 +26,9 @@ implementation. It is not an adopted Blossom Upgrade Document or Nostr standard.
 The `htree` scheme, `nhash` prefix, media types, and kind `30064` remain
 experimental assignments.
 
-This edition uses **33-byte suite-prefixed keys**, with deterministic `chk-v1`
-and randomized `rnd-v1`. Encryption is optional per object; libraries may
+This edition uses **33-byte suite-prefixed keys**, with deterministic `chk-v1`,
+randomized `rnd-v1`, and optional compressed leaf suites `chk-deflate-v1` and
+`rnd-deflate-v1`. Encryption is optional per object; libraries may
 continue encrypting by default.
 
 The specifications for object encryption, directory manifests, chunked files

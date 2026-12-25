@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, createHash, hkdfSync } from 'node:cry
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createInflateRaw } from 'node:zlib';
 import { encodeManifest } from './manifest.mjs';
 import { cidIdentityMatches, mergeCausalSnapshots, rootReferenceCovers } from './merge.mjs';
 import { collectFileChunks, decodeManifest, resolvePath } from './reader.mjs';
@@ -90,6 +91,71 @@ for (const vector of vectors) {
     decipher.setAuthTag(stored.subarray(-16));
     assert.deepEqual(Buffer.concat([decipher.update(stored.subarray(12, -16)), decipher.final()]), plain);
     for (const value of [vector.ciphertext, vector.blob_hash, vector.encoded_key]) assert(document.includes(value));
+  } else if (vector.kind === 'chk-deflate' || vector.kind === 'rnd-deflate') {
+    const plain = Buffer.from(vector.plaintext, 'hex');
+    const deflated = Buffer.from(vector.deflated, 'hex');
+    const inflateBounded = (bytes, maxLen, expectedLen) => new Promise((resolveOut, rejectOut) => {
+      const inflator = createInflateRaw();
+      const chunks = [];
+      let total = 0;
+      let done = false;
+      const fail = err => {
+        if (done) return;
+        done = true;
+        inflator.destroy();
+        rejectOut(err);
+      };
+      inflator.on('data', chunk => {
+        total += chunk.length;
+        if (total > maxLen) return fail(new Error('Inflated output exceeds cap'));
+        chunks.push(chunk);
+      });
+      inflator.on('error', fail);
+      inflator.on('end', () => {
+        if (done) return;
+        if (inflator.bytesWritten !== bytes.length) return fail(new Error('Trailing bytes after deflate stream'));
+        if (expectedLen !== undefined && total !== expectedLen) return fail(new Error('Inflated length mismatch'));
+        done = true;
+        resolveOut(Buffer.concat(chunks, total));
+      });
+      inflator.end(bytes);
+    });
+    assert.deepEqual(await inflateBounded(deflated, 8 * 1024 * 1024, plain.length), plain, vector.name);
+    await assert.rejects(() => inflateBounded(deflated, plain.length - 1), /exceeds cap/);
+    await assert.rejects(() => inflateBounded(Buffer.concat([deflated, Buffer.from([0])]), 8 * 1024 * 1024), /Trailing bytes|unexpected|invalid/i);
+    if (vector.kind === 'chk-deflate') {
+      const key = sha256(deflated);
+      assert.equal(key.toString('hex'), vector.chk_key);
+      assert.equal(vector.encoded_key, '03' + vector.chk_key);
+      const aes = hkdfSync('sha256', key, 'hashtree-chk', 'encryption-key', 32);
+      const cipher = createCipheriv('aes-256-gcm', aes, Buffer.alloc(12));
+      const stored = Buffer.concat([cipher.update(deflated), cipher.final(), cipher.getAuthTag()]);
+      assert.equal(stored.toString('hex'), vector.ciphertext);
+      assert.equal(sha256(stored).toString('hex'), vector.blob_hash);
+      const decipher = createDecipheriv('aes-256-gcm', aes, Buffer.alloc(12));
+      decipher.setAuthTag(stored.subarray(-16));
+      const dec = Buffer.concat([decipher.update(stored.subarray(0, -16)), decipher.final()]);
+      assert.deepEqual(await inflateBounded(dec, plain.length, plain.length), plain);
+      for (const value of [vector.deflated, vector.chk_key, vector.encoded_key, vector.ciphertext, vector.blob_hash]) {
+        assert(document.includes(value), `${vector.name} missing ${value}`);
+      }
+    } else {
+      const key = Buffer.from(vector.raw_key, 'hex');
+      const nonce = Buffer.from(vector.nonce, 'hex');
+      assert.equal(vector.encoded_key, '04' + vector.raw_key);
+      assert.equal(nonce.length, 12);
+      const cipher = createCipheriv('aes-256-gcm', key, nonce);
+      const stored = Buffer.concat([nonce, cipher.update(deflated), cipher.final(), cipher.getAuthTag()]);
+      assert.equal(stored.toString('hex'), vector.ciphertext);
+      assert.equal(sha256(stored).toString('hex'), vector.blob_hash);
+      const decipher = createDecipheriv('aes-256-gcm', key, stored.subarray(0, 12));
+      decipher.setAuthTag(stored.subarray(-16));
+      const dec = Buffer.concat([decipher.update(stored.subarray(12, -16)), decipher.final()]);
+      assert.deepEqual(await inflateBounded(dec, plain.length, plain.length), plain);
+      for (const value of [vector.deflated, vector.raw_key, vector.encoded_key, vector.ciphertext, vector.blob_hash]) {
+        assert(document.includes(value), `${vector.name} missing ${value}`);
+      }
+    }
   } else if (vector.kind === 'mask') {
     const key = Buffer.from(vector.encoded_key, 'hex');
     const secret = Buffer.from(vector.secret, 'hex');
@@ -329,7 +395,7 @@ for (const vector of vectors) {
   console.log(`PASS ${vector.name}`);
 }
 
-assert.equal(vectors.length, 32, 'Update the expected count when adding reviewed vectors');
+assert.equal(vectors.length, 34, 'Update the expected count when adding reviewed vectors');
 const docs = ['README.md', 'CONTRIBUTING.md', ...readdirSync(resolve(root, 'specs')).map(name => `specs/${name}`)];
 let links = 0;
 for (const path of docs) {

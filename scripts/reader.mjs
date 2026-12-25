@@ -247,6 +247,12 @@ export function decodeManifest(bytes, options = {}) {
       if (!(rawKey instanceof Uint8Array) || (rawKey.length !== 32 && rawKey.length !== 33)) {
         throw new Error('Link key must be 32-byte or 33-byte binary');
       }
+      if (rawKey.length === 33 && ![1, 2, 3, 4].includes(rawKey[0])) {
+        throw new Error(`Unsupported encryption suite: ${rawKey[0]}`);
+      }
+      if (rawKey.length === 33 && (rawKey[0] === 3 || rawKey[0] === 4) && link.t !== LINK_BLOB) {
+        throw new Error('Compressed encryption suites are only allowed on leaf blob links');
+      }
       link.k = bytesToHex(rawKey);
     }
     if (entry.has('m')) {
